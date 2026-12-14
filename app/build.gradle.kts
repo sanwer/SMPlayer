@@ -14,8 +14,8 @@ android {
 
         // 版本号规则：主版本号.次版本号.修订号
         // 大功能变动自增主版本号，多项功能增减自增次版本号，小更新或修复自增修订号
-        versionCode = 101
-        versionName = "1.18.43"
+        versionCode = 102
+        versionName = "1.18.44"
 
         ndk {
             // libVLC 只保留主流 ARM 架构，控制安装包体积

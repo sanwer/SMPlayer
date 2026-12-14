@@ -243,7 +243,10 @@ class MainActivity : AppCompatActivity() {
             val target = pendingDeleteSong
             pendingDeleteSong = null
             if (result.resultCode == RESULT_OK) {
-                target?.let { dropFromList(it) }
+                target?.let {
+                    deleteLyricsBeside(it)
+                    dropFromList(it)
+                }
                 startScan(fromUser = false)
             }
         }
@@ -1885,6 +1888,7 @@ class MainActivity : AppCompatActivity() {
         val removed = runCatching { contentResolver.delete(song.uri, null, null) }
             .getOrDefault(0)
         if (removed <= 0) return false
+        deleteLyricsBeside(song)
         dropFromList(song)
         return true
     }
@@ -1901,6 +1905,7 @@ class MainActivity : AppCompatActivity() {
         val file = File(song.path)
         val deleted = runCatching { file.delete() }.getOrDefault(false)
         if (deleted) {
+            deleteLyricsBeside(song)
             MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), null, null)
             dropFromList(song)
         } else {
@@ -1910,6 +1915,21 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    /**
+     * 删除媒体文件时一并删除对应的 .lrc，查找规则与歌词读取一致（同目录同文件名）。
+     * 同名的另一首音频也指向这份歌词时保留，避免误删别人的歌词；
+     * 没有歌词或删除失败都只跳过，不影响媒体文件的删除结果。
+     */
+    private fun deleteLyricsBeside(song: Song) {
+        val file = Lyrics.lrcFileFor(song) ?: return
+        val path = file.absolutePath
+        val shared = allSongs.any {
+            it.stableKey != song.stableKey && Lyrics.lrcFileFor(it)?.absolutePath == path
+        }
+        if (shared) return
+        runCatching { file.delete() }
     }
 
     /** 从列表移除（文件删除或移出列表共用）：同步队列并刷新界面。 */

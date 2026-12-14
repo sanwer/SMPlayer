@@ -93,6 +93,18 @@
 
                         <TextView
                             style="@style/SMPlayerAboutLabel"
+                            android:text="@string/about_label_project" />
+
+                        <TextView
+                            android:id="@+id/projectLink"
+                            style="@style/SMPlayerAboutValue"
+                            android:text="@string/about_value_project" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/SMPlayerAboutRow">
+
+                        <TextView
+                            style="@style/SMPlayerAboutLabel"
                             android:text="@string/about_label_framework" />
 
                         <TextView
@@ -167,22 +179,18 @@
                         android:text="@string/about_section_license" />
 
                     <TextView
-                        android:id="@+id/libvlcLicense"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:contentDescription="@string/about_license_link_desc"
                         android:lineSpacingExtra="2dp"
                         android:text="@string/about_license_libvlc"
                         android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
                         android:textColor="?attr/colorOnSurface" />
 
                     <TextView
-                        android:id="@+id/uiLicense"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:contentDescription="@string/about_license_link_desc"
                         android:lineSpacingExtra="2dp"
                         android:text="@string/about_license_ui"
                         android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
@@ -205,14 +213,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:alpha="0.7"
-                android:background="?attr/selectableItemBackground"
-                android:clickable="true"
-                android:contentDescription="@string/about_author_link_desc"
-                android:focusable="true"
                 android:gravity="center"
-                android:minHeight="48dp"
-                android:paddingTop="14dp"
-                android:paddingBottom="14dp"
                 android:text="@string/about_copyright"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp" />

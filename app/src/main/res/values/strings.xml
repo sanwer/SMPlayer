@@ -56,7 +56,8 @@
     <string name="about_section_tech">技术信息</string>
     <string name="about_label_author">作者</string>
     <string name="about_value_author">Sanwer</string>
-    <string name="about_author_link_desc">打开作者主页 sanwer.com（使用系统浏览器）</string>
+    <string name="about_label_project">项目</string>
+    <string name="about_value_project">github.com/sanwer/SMPlayer</string>
     <string name="about_label_framework">界面框架</string>
     <string name="about_value_framework">Kotlin · Material 3</string>
     <string name="about_label_audio">音频解码</string>
@@ -66,9 +67,8 @@
     <string name="about_label_lyrics">歌词支持</string>
     <string name="about_value_lyrics">同名 .lrc 与音频内嵌歌词，可分别开关；双语只显示原文，支持逐字染色与按曲偏移。</string>
     <string name="about_section_license">开源许可</string>
-    <string name="about_license_libvlc">音频解码使用 libVLC（VideoLAN 项目），以 GNU LGPL v2.1 或更高版本授权，应用未修改其源码。许可见 https://www.videolan.org</string>
-    <string name="about_license_ui">界面基于 AndroidX 与 Material Components，以 Apache-2.0 授权。项目主页 https://developer.android.com/jetpack</string>
-    <string name="about_license_link_desc">开源许可说明，点按其中的地址将使用系统浏览器打开</string>
+    <string name="about_license_libvlc">音频解码使用 libVLC（VideoLAN 项目），以 GNU LGPL v2.1 或更高版本授权，应用未修改其源码。</string>
+    <string name="about_license_ui">界面基于 AndroidX 与 Material Components，以 Apache-2.0 授权。</string>
     <string name="about_privacy">不联网运行，音频文件与播放记录只保存在本机。</string>
     <string name="about_copyright">© 2026 Sanwer</string>
     <string name="about_link_failed">没有可用的浏览器，无法打开链接</string>

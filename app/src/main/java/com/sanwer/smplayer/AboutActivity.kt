@@ -14,7 +14,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.sanwer.smplayer.databinding.ActivityAboutBinding
 
-/** 关于页：版本、技术信息、开源许可与版权；作者名可跳转作者主页。 */
+/** 关于页：版本、技术信息、开源许可与版权；项目地址可跳转 GitHub。 */
 class AboutActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,41 +28,15 @@ class AboutActivity : AppCompatActivity() {
         val versionName = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         binding.versionText.text = getString(R.string.about_version, versionName)
 
-        // 版权行里的作者名做成可点链接：下划线 + 主题色给点击反馈，点按走系统浏览器
-        linkAuthorName(binding.copyrightText)
-        // 链接文字较小，整行都可点，保证触控区不小于 48dp
-        binding.copyrightText.setOnClickListener { openUrl(AUTHOR_URL) }
-
-        linkify(binding.libvlcLicense, LIBVLC_URL)
-        linkify(binding.uiLicense, ANDROIDX_URL)
+        linkify(binding.projectLink, getString(R.string.about_value_project), PROJECT_URL)
     }
 
-    /** 把版权行里的作者名变成可点链接，跳转作者主页。 */
-    private fun linkAuthorName(view: TextView) {
-        val name = getString(R.string.about_value_author)
-        val start = view.text.lastIndexOf(name)
-        if (start < 0) return
-        val text = SpannableString(view.text)
-        text.setSpan(
-            object : ClickableSpan() {
-                override fun onClick(widget: View) = openUrl(AUTHOR_URL)
-
-                override fun updateDrawState(ds: TextPaint) {
-                    ds.color = ThemeColors.accent(this@AboutActivity)
-                    ds.isUnderlineText = true
-                }
-            },
-            start,
-            start + name.length,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        view.movementMethod = LinkMovementMethod.getInstance()
-        view.text = text
-    }
-
-    /** 把说明文字里的地址变成可点链接；文案里没有地址时保持纯文本。 */
-    private fun linkify(view: TextView, url: String) {
-        val start = view.text.indexOf(url)
+    /**
+     * 把说明文字里的 [textToLink] 变成可点链接，点按打开 [url]。
+     * 显示文字不一定带协议前缀，因此匹配串与跳转地址分开传入；文案里没有匹配串时保持纯文本。
+     */
+    private fun linkify(view: TextView, textToLink: String, url: String) {
+        val start = view.text.indexOf(textToLink)
         if (start < 0) return
         val text = SpannableString(view.text)
         text.setSpan(
@@ -75,7 +49,7 @@ class AboutActivity : AppCompatActivity() {
                 }
             },
             start,
-            start + url.length,
+            start + textToLink.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         view.movementMethod = LinkMovementMethod.getInstance()
@@ -93,8 +67,6 @@ class AboutActivity : AppCompatActivity() {
     }
 
     private companion object {
-        const val AUTHOR_URL = "https://sanwer.com"
-        const val LIBVLC_URL = "https://www.videolan.org"
-        const val ANDROIDX_URL = "https://developer.android.com/jetpack"
+        const val PROJECT_URL = "https://github.com/sanwer/SMPlayer"
     }
 }
