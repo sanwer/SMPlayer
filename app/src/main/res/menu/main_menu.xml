@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_jump_current"
+        android:icon="@drawable/ic_skip_to_current"
+        android:title="@string/action_jump_current"
+        app:showAsAction="ifRoom" />
+
+    <item
+        android:id="@+id/action_sort"
+        android:icon="@drawable/ic_sort"
+        android:title="@string/action_sort"
+        app:showAsAction="always" />
+
+    <item
+        android:id="@+id/action_rescan"
+        android:title="@string/action_scan"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_cancel_scan"
+        android:title="@string/action_cancel_scan"
+        android:visible="false"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_rename_batch"
+        android:title="@string/action_rename_batch"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_sleep_mode"
+        android:title="@string/action_sleep_mode"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_settings"
+        android:title="@string/action_settings"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_about"
+        android:title="@string/action_about"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_exit_app"
+        android:title="@string/action_exit_app"
+        app:showAsAction="never" />
+
+</menu>

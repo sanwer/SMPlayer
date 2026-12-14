@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#D0BCFF</color>
+    <color name="accent_soft">#66D0BCFF</color>
+    <color name="accent_surface">#2E2A33</color>
+    <color name="song_title">#E6E1E5</color>
+    <color name="bar_bg">#211F26</color>
+    <color name="menu_divider">#1FFFFFFF</color>
+    <color name="lyric_preview">#8AE6E1E5</color>
+    <color name="song_hint_icon">#40E6E1E5</color>
+    <color name="scroll_track">#1FFFFFFF</color>
+    <color name="scroll_thumb">#66D0BCFF</color>
+    <color name="ic_launcher_background">#6750A4</color>
+    <color name="accent_purple">#D0BCFF</color>
+    <color name="accent_blue">#9ECAFF</color>
+    <color name="accent_green">#A5D6A7</color>
+    <color name="accent_orange">#FFB86B</color>
+</resources>

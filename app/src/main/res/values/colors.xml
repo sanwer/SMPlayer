@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#6750A4</color>
+    <!-- 主色淡化版：歌词关闭态图标、列表“词”标识等次要标记 -->
+    <color name="accent_soft">#666750A4</color>
+    <!-- 主色淡色底：列表封面占位块与顶部搜索框共用 -->
+    <color name="accent_surface">#EDE6F2</color>
+    <color name="song_title">#1C1B1F</color>
+    <color name="bar_bg">#F7F2FA</color>
+    <color name="menu_divider">#141C1B1F</color>
+    <color name="lyric_preview">#801C1B1F</color>
+    <!-- 上/下一首曲名旁的提示箭头：刻意压淡，避免与主控制条按钮抢视觉 -->
+    <color name="song_hint_icon">#401C1B1F</color>
+    <color name="scroll_track">#121C1B1F</color>
+    <color name="scroll_thumb">#4D6750A4</color>
+    <color name="ic_launcher_background">#6750A4</color>
+    <!-- 强调色预设：浅色模式取值，深色模式在 values-night 里有对应的浅色调 -->
+    <color name="accent_purple">#6750A4</color>
+    <color name="accent_blue">#0061A4</color>
+    <color name="accent_green">#2F6B45</color>
+    <color name="accent_orange">#8B5000</color>
+</resources>

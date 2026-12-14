@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+
+    <!-- 封面位：有内嵌封面时显示封面，无封面时显示淡色占位块（播放中再叠音符图标）；宽度固定，不影响行高。 -->
+    <FrameLayout
+        android:id="@+id/artBox"
+        android:layout_width="40dp"
+        android:layout_height="40dp">
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/artPlaceholder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_cover_placeholder"
+            android:contentDescription="@null"
+            app:shapeAppearanceOverlay="@style/SMPlayerCoverShape"
+            app:strokeColor="@android:color/transparent"
+            app:strokeWidth="2dp" />
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/artwork"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            android:visibility="invisible"
+            app:shapeAppearanceOverlay="@style/SMPlayerCoverShape"
+            app:strokeColor="@android:color/transparent"
+            app:strokeWidth="2dp" />
+
+        <ImageView
+            android:id="@+id/indicator"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_music_note"
+            android:visibility="invisible"
+            app:tint="?attr/colorPrimary" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+            android:textColor="@color/song_title" />
+
+        <TextView
+            android:id="@+id/artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/lyricBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@string/lyrics_available"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="@string/lyrics_badge"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+    <!-- 内嵌歌词标记：只表示文件里带着内嵌歌词，与「读取内嵌歌词」开关无关。 -->
+    <TextView
+        android:id="@+id/embeddedBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@string/lyrics_available_embedded"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="@string/lyrics_badge_embedded"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/duration"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
+        android:textColor="?attr/colorOnSurfaceVariant" />
+
+</LinearLayout>

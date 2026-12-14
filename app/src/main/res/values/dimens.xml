@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 底部播放卡主控制键间距：按屏宽分档，窄屏保留最小空隙，宽屏不过度分散 -->
+    <dimen name="player_control_gap">12dp</dimen>
+</resources>

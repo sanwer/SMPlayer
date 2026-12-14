@@ -1,0 +1,8 @@
+/*.apk
+/.gradle
+/.screenshots
+/.trae
+/app/build
+/build
+
+/release

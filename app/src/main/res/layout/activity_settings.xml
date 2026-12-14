@@ -1,0 +1,892 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/settingsToolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="?attr/colorSurface"
+        app:navigationContentDescription="@string/about_back"
+        app:navigationIcon="?attr/homeAsUpIndicator"
+        app:title="@string/settings_title" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingTop="16dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="28dp">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_play" />
+
+                    <LinearLayout
+                        android:id="@+id/autoPlayRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_auto_play" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_auto_play_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/autoPlaySwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/rememberPositionRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_remember_position" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_remember_position_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/rememberPositionSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_behavior" />
+
+                    <LinearLayout
+                        android:id="@+id/startupModeRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_startup_mode" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_startup_mode_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/startupModeValue"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/autoSkipRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_auto_skip" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_auto_skip_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/autoSkipSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/pauseNoisyRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_pause_noisy" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_pause_noisy_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/pauseNoisySwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/resumeFocusRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_resume_focus" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_resume_focus_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/resumeFocusSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_sleep" />
+
+                    <LinearLayout
+                        android:id="@+id/sleepActionRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_sleep_action" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_sleep_action_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/sleepActionValue"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_lyrics" />
+
+                    <LinearLayout
+                        android:id="@+id/lyricEnabledRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_lyric_enabled" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_lyric_enabled_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/lyricEnabledSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/lyricNotificationRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_lyric_notification" />
+
+                            <TextView
+                                android:id="@+id/lyricNotificationDesc"
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_lyric_notification_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/lyricNotificationSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/lyricSizeRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_lyric_size" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_lyric_size_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/lyricSizeValue"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/lyricOffsetRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_lyric_offset" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_lyric_offset_desc" />
+
+                            <TextView
+                                android:id="@+id/lyricOffsetNote"
+                                style="@style/SMPlayerSettingDesc"
+                                android:layout_marginTop="2dp"
+                                android:textColor="?attr/colorPrimary"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/lyricOffsetValue"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/lyricKaraokeRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_lyric_karaoke" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_lyric_karaoke_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/lyricKaraokeSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/lyricEmbeddedRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_lyric_embedded" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_lyric_embedded_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/lyricEmbeddedSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_scan" />
+
+                    <LinearLayout
+                        android:id="@+id/minDurationRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_min_duration" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_min_duration_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/minDurationValue"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/playbackLogRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_playback_log" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_playback_log_desc" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/playbackLogSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_permissions" />
+
+                    <LinearLayout
+                        android:id="@+id/permissionAudioRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_permission_audio" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_permission_audio_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/permissionAudioStatus"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/permission_status_denied" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/permissionAllFilesRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_permission_all_files" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_permission_all_files_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/permissionAllFilesStatus"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/permission_status_denied" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/permissionNotificationRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_permission_notification" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_permission_notification_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/permissionNotificationStatus"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/permission_status_denied" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_storage" />
+
+                    <LinearLayout
+                        android:id="@+id/clearPlaybackRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_clear_playback" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_clear_playback_desc" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/clearArtworkCacheRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_clear_artwork_cache" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_clear_artwork_cache_desc" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_appearance" />
+
+                    <LinearLayout
+                        android:id="@+id/themeRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_theme" />
+
+                            <TextView
+                                android:id="@+id/themeValue"
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/theme_follow_system" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/accentRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_accent" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/accentValue"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/lyricPaletteRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_lyric_palette" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/lyricPaletteValue"
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
