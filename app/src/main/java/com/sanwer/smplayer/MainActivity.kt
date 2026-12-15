@@ -31,8 +31,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.RadioButton
 import android.widget.SeekBar
+import android.widget.SimpleAdapter
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.PopupWindow
@@ -45,7 +47,9 @@ import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.sanwer.smplayer.databinding.ActivityMainBinding
+import com.sanwer.smplayer.databinding.DialogPrivacyConsentBinding
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -57,8 +61,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -81,8 +85,15 @@ class MainActivity : AppCompatActivity() {
     private var permissionRequested = false
     private var userSeeking = false
     private var currentSearch: String = ""
-    /** 拼音首字母缓存：文本 → 首字母串，避免每次输入都重算整张列表。 */
-    private val initialsCache = HashMap<String, String>()
+    /** 拼音首字母缓存：文本 → 首字母串，避免每次输入都重算整张列表。后台过滤线程也会读写。 */
+    private val initialsCache = ConcurrentHashMap<String, String>()
+
+    /** 搜索请求序号：后台算完后只认最新一次，早先的结果直接丢弃。 */
+    private val searchGate = SearchRequestGate()
+    /** 正在后台计算的搜索；新输入到来时取消旧的。 */
+    private var searchJob: Job? = null
+    /** 输入停顿后才真正过滤：连续输入期间只保留最后一次。 */
+    private val searchDebounce = Runnable { applySearch() }
 
     /** 时间行与上/下一首标签的最近内容，宽度变化后按新宽度重新适配。 */
     private var labelCurrent: Song? = null
@@ -93,7 +104,10 @@ class MainActivity : AppCompatActivity() {
     private val hiddenSongs = HashSet<String>()
 
     private var pendingWriteAction: (() -> Unit)? = null
-    private var awaitingAllFilesAccess = false
+    /** 授权媒体目录后要继续执行的动作（重命名等写操作）。 */
+    private var pendingDirAction: (() -> Unit)? = null
+    /** 系统写授权通过后要继续的标签写入。 */
+    private var pendingTagWrite: (() -> Unit)? = null
     private var pendingDeleteSong: Song? = null
     /** 上一次显示的睡眠剩余分钟数，用于避免菜单标题频繁刷新。 */
     private var lastSleepMinutes = -1L
@@ -111,6 +125,9 @@ class MainActivity : AppCompatActivity() {
     private var sortDescending = false
     /** 本次打开应用是否还需自动播放（仅冷启动时生效，回到前台不重复触发）。 */
     private var autoPlayPending = false
+
+    /** 是否已同意当前版本隐私政策；未同意时权限、扫描与播放服务全部不启动。 */
+    private var privacyAccepted = false
     /** 已应用的强调色；设置页改成别的配色后，回到本页重建一次界面。 */
     private var accentMode = AccentMode.PURPLE
     /** 歌词设置快照：只有变化时才重配视图或重读歌词。 */
@@ -195,6 +212,7 @@ class MainActivity : AppCompatActivity() {
             if (songs.isEmpty() && connected.songs.isNotEmpty()) {
                 allSongs = connected.songs
                 queueSongs = connected.songs
+                cancelPendingSearch()
                 songs = applyFilter(allSongs, currentSearch)
                 adapter.submitList(songs)
                 updateEmptyState()
@@ -238,6 +256,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val tagWriteConsentLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            val action = pendingTagWrite
+            pendingTagWrite = null
+            if (result.resultCode == RESULT_OK) {
+                action?.invoke()
+            } else {
+                Toast.makeText(this, R.string.media_info_write_denied, Toast.LENGTH_LONG).show()
+            }
+        }
+
     private val deleteRequestLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             val target = pendingDeleteSong
@@ -254,12 +283,8 @@ class MainActivity : AppCompatActivity() {
     private val directoryPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri == null) return@registerForActivityResult
-            runCatching {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
+            // 选中的目录同时也是「媒体目录」授权：同名 .lrc 之后都从这里读
+            MediaDirAccess.saveGrant(this, uri)
             val filter = ScanFilter.fromTreeUri(uri)
             if (filter == null) {
                 Toast.makeText(this, R.string.dir_invalid, Toast.LENGTH_SHORT).show()
@@ -276,6 +301,21 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    /** 选择「媒体目录」：Android 11 起 .lrc 这类非媒体文件只能经授权目录访问。 */
+    private val mediaDirPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            val action = pendingDirAction
+            pendingDirAction = null
+            if (uri == null) return@registerForActivityResult
+            if (!MediaDirAccess.saveGrant(this, uri)) {
+                Toast.makeText(this, R.string.media_dir_grant_failed, Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
+            Toast.makeText(this, R.string.media_dir_granted, Toast.LENGTH_SHORT).show()
+            refreshLyricsAvailability()
+            action?.invoke()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 强调色是主题叠加，必须在解析布局前应用
@@ -290,17 +330,21 @@ class MainActivity : AppCompatActivity() {
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
         binding.list.setHasFixedSize(true)
+        // 行内局部刷新（封面、播放状态、歌词标记）只带 payload，本来就不需要「变化动画」；
+        // 留着它会让每次刷新都新建一个 ViewHolder 做交叉淡入淡出，滚动时行内内容看起来忽上忽下。
+        (binding.list.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.listScrollBar.attach(binding.list)
         setupListRowFit()
         artworkCacheGeneration = SongAdapter.artworkCacheGeneration()
 
         setupToolbar()
         setupControls()
+        privacyAccepted = AppSettings.privacyAccepted(this)
         lyricsEnabled = AppSettings.lyricsEnabled(this)
         sortMode = AppSettings.sortMode(this)
         sortDescending = AppSettings.sortDescending(this)
-        hiddenSongs.addAll(AppSettings.hiddenSongs(this))
-        autoPlayPending = AppSettings.autoPlay(this)
+        if (privacyAccepted) hiddenSongs.addAll(AppSettings.hiddenSongs(this))
+        if (privacyAccepted) autoPlayPending = AppSettings.autoPlay(this)
         accentMode = AppSettings.accentMode(this)
         lyricSizeSp = AppSettings.lyricTextSizeSp(this)
         lyricOffsetMs = AppSettings.lyricOffsetMs(this)
@@ -315,31 +359,23 @@ class MainActivity : AppCompatActivity() {
             showLyricOffsetDialog()
             true
         }
+        // 未授权媒体目录时，歌词区的提示本身就是入口
+        binding.lyricHint.setOnClickListener { mediaDirPicker.launch(null) }
         updateSortMenuItem()
         updateEmptyState()
         updateListMeta()
         // 宽度确定后重新适配一次，避免首帧按未知宽度显示过长文本；只做一次，不长期占用布局回调
         binding.root.doOnPreDraw { refreshSongLabels() }
 
-        if (hasAudioPermission()) {
-            // 首扫放到首帧之后再触发，扫描与标签读取全部在 IO 线程，不阻塞进入界面
-            binding.list.post {
-                if (!isFinishing && !isDestroyed) {
-                    // 首屏自动扫描不弹结果提示，避免每次启动都打扰
-                    startScan(fromUser = false)
-                }
-            }
+        if (!privacyAccepted) {
+            showPrivacyConsentDialog()
         } else {
-            // 首次使用先说明权限用途，避免直接弹系统弹窗
-            requestPermissionsWithIntro()
+            startPlaybackAndScan()
         }
     }
 
     override fun onStart() {
         super.onStart()
-        val intent = Intent(this, PlaybackService::class.java)
-        runCatching { bindService(intent, serviceConnection, BIND_AUTO_CREATE) }
-        bound = true
         ContextCompat.registerReceiver(
             this,
             sleepReceiver,
@@ -347,6 +383,9 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         syncProgressTicker()
+        // 未同意隐私政策前不绑定播放服务，避免恢复播放队列与播放记录
+        if (!privacyAccepted) return
+        bindPlaybackService()
         if (hasAudioPermission()) maybePromptNotificationPermission()
     }
 
@@ -357,13 +396,16 @@ class MainActivity : AppCompatActivity() {
             recreate()
             return
         }
-        refreshLyricSettings()
-        if (awaitingAllFilesAccess && hasWriteAccess()) {
-            awaitingAllFilesAccess = false
-            val action = pendingWriteAction
-            pendingWriteAction = null
-            action?.invoke()
+        if (!privacyAccepted) return
+        // 设置页撤回隐私同意后，回到主界面立即恢复未同意状态
+        if (privacyAccepted && !AppSettings.privacyAccepted(this)) {
+            recreate()
+            return
         }
+        refreshLyricSettings()
+        // 系统设置里可能已收回媒体目录授权，回到前台重新确认一次
+        MediaDirAccess.invalidateGrantCache()
+        updateLyricHint()
         // 设置页可能清空了封面缓存：重新绑定可见行，让旧缩略图真正释放并按需重读
         val cacheGeneration = SongAdapter.artworkCacheGeneration()
         if (cacheGeneration != artworkCacheGeneration) {
@@ -479,10 +521,10 @@ class MainActivity : AppCompatActivity() {
         if (rowHeight <= 0) return
         val offset = row.top - rv.paddingTop
         val snapForward = offset <= -rowHeight / 2
-        var dy = if (snapForward) rowHeight + offset else -offset
+        var dy = if (snapForward) rowHeight + offset else offset
         if (dy != 0 && !rv.canScrollVertically(dy)) {
             // 已到列表两端：反向吸附，宁可退半行，也不把半行留在顶部
-            dy = if (snapForward) -offset else rowHeight + offset
+            dy = if (snapForward) offset else rowHeight + offset
         }
         if (dy == 0 || !rv.canScrollVertically(dy)) return
         // 标记为程序化吸附：动画结束后的 IDLE 不再触发一次，避免来回抖动
@@ -617,6 +659,18 @@ class MainActivity : AppCompatActivity() {
     private fun setupToolbar() {
         binding.toolbar.inflateMenu(R.menu.main_menu)
         binding.toolbar.setOnMenuItemClickListener { item ->
+            if (item.itemId == R.id.action_privacy) {
+                startActivity(Intent(this, PrivacyActivity::class.java))
+                return@setOnMenuItemClickListener true
+            }
+            // 未同意隐私政策时只保留关于与退出，其余入口先引导阅读政策
+            if (!privacyAccepted &&
+                item.itemId != R.id.action_about &&
+                item.itemId != R.id.action_exit_app
+            ) {
+                showPrivacyConsentDialog()
+                return@setOnMenuItemClickListener true
+            }
             when (item.itemId) {
                 R.id.action_jump_current -> {
                     jumpToCurrentSong()
@@ -677,7 +731,12 @@ class MainActivity : AppCompatActivity() {
                 binding.searchClear.visibility =
                     if (text.isEmpty()) View.GONE else View.VISIBLE
                 currentSearch = text.trim()
-                applySearch()
+                // 清空搜索要立刻生效（清空后往往紧接着定位当前歌曲），其余输入等停顿
+                if (currentSearch.isEmpty()) {
+                    applySearch()
+                } else {
+                    scheduleSearch()
+                }
             }
         })
         binding.searchInput.setOnEditorActionListener { _: TextView?, actionId: Int, _: KeyEvent? ->
@@ -689,8 +748,52 @@ class MainActivity : AppCompatActivity() {
         binding.searchClear.setOnClickListener { binding.searchInput.setText("") }
     }
 
+    /** 输入停顿 [SEARCH_DEBOUNCE_MS] 后再过滤，连续输入不会每次都排一遍全库。 */
+    private fun scheduleSearch() {
+        handler.removeCallbacks(searchDebounce)
+        handler.postDelayed(searchDebounce, SEARCH_DEBOUNCE_MS)
+    }
+
+    /**
+     * 按当前搜索词在后台过滤并排序，序号最新的那次才更新列表；
+     * 旧请求（输入更快时）算完但结果直接丢弃。
+     */
     private fun applySearch(scrollToTop: Boolean = false) {
-        songs = applyFilter(allSongs, currentSearch)
+        handler.removeCallbacks(searchDebounce)
+        val snapshot = allSongs
+        val query = currentSearch
+        val mode = sortMode
+        val descending = sortDescending
+        val seq = searchGate.begin()
+        searchJob?.cancel()
+        searchJob = lifecycleScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                applyFilter(snapshot, query, mode, descending)
+            }
+            if (!searchGate.isCurrent(seq) || isFinishing || isDestroyed) return@launch
+            showList(result, scrollToTop)
+        }
+    }
+
+    /**
+     * 立即在主线程重算列表：清空搜索后紧接着定位等必须马上拿到结果的场合，
+     * 同时作废还没回来的后台搜索。
+     */
+    private fun showSongsNow() {
+        cancelPendingSearch()
+        showList(applyFilter(allSongs, currentSearch), scrollToTop = false)
+    }
+
+    /** 作废尚未落地的搜索：直接改写 [allSongs] 或需要立即同步结果前调用。 */
+    private fun cancelPendingSearch() {
+        handler.removeCallbacks(searchDebounce)
+        searchJob?.cancel()
+        searchJob = null
+        searchGate.invalidate()
+    }
+
+    private fun showList(list: List<Song>, scrollToTop: Boolean) {
+        songs = list
         if (scrollToTop) {
             // 列表重排后 RecyclerView 会跟着原首项跑到另一头，等差异计算完成再回顶部
             adapter.submitList(songs) { binding.list.scrollToPosition(0) }
@@ -799,6 +902,60 @@ class MainActivity : AppCompatActivity() {
         binding.emptyAction.setOnClickListener { onEmptyActionClick() }
     }
 
+    /**
+     * 绑定播放服务：服务创建时会恢复上次曲目、队列与睡眠状态，
+     * 因此未同意隐私政策前不能调用。
+     */
+    private fun bindPlaybackService() {
+        if (bound) return
+        val intent = Intent(this, PlaybackService::class.java)
+        runCatching { bindService(intent, serviceConnection, BIND_AUTO_CREATE) }
+        bound = true
+    }
+
+    /** 首启隐私弹窗：标题、简要说明、完整政策入口与「同意并继续 / 不同意」。 */
+    private fun showPrivacyConsentDialog() {
+        val view = DialogPrivacyConsentBinding.inflate(layoutInflater)
+        view.privacyPolicyLink.setOnClickListener {
+            startActivity(Intent(this, PrivacyActivity::class.java))
+        }
+        MaterialAlertDialogBuilder(this)
+            .setView(view.root)
+            .setPositiveButton(R.string.privacy_agree) { _, _ -> onPrivacyAccepted() }
+            .setNegativeButton(R.string.privacy_disagree, null)
+            .show()
+    }
+
+    /** 记录同意结果与政策版本，再进入原有的初始化、权限申请与扫描流程。 */
+    private fun onPrivacyAccepted() {
+        if (privacyAccepted) return
+        privacyAccepted = true
+        AppSettings.setPrivacyAccepted(this)
+        // 同意后才读取隐藏列表与自动播放等播放侧记录
+        hiddenSongs.addAll(AppSettings.hiddenSongs(this))
+        autoPlayPending = AppSettings.autoPlay(this)
+        startPlaybackAndScan()
+        updateEmptyState()
+    }
+
+    /** 同意后的正常启动路径：绑定播放服务、按现有分场景逻辑申请权限并自动首扫。 */
+    private fun startPlaybackAndScan() {
+        bindPlaybackService()
+        if (hasAudioPermission()) {
+            // 首扫放到首帧之后再触发，扫描与标签读取全部在 IO 线程，不阻塞进入界面
+            binding.list.post {
+                if (!isFinishing && !isDestroyed) {
+                    // 首屏自动扫描不弹结果提示，避免每次启动都打扰
+                    startScan(fromUser = false)
+                }
+            }
+            maybePromptNotificationPermission()
+        } else {
+            // 首次使用先说明权限用途，避免直接弹系统弹窗
+            requestPermissionsWithIntro()
+        }
+    }
+
     private fun ensurePlaybackService() {
         runCatching {
             ContextCompat.startForegroundService(
@@ -813,6 +970,7 @@ class MainActivity : AppCompatActivity() {
      * 扫描过程中显示「当前/总数」进度，并可从菜单取消。
      */
     private fun startScan(fromUser: Boolean = true) {
+        if (!privacyAccepted) return
         if (scanning) return
         if (!hasAudioPermission()) {
             updateEmptyState()
@@ -861,6 +1019,8 @@ class MainActivity : AppCompatActivity() {
     /** 扫描进度：状态行显示「当前/总数」，进度条同步。 */
     private fun updateScanProgress(done: Int, total: Int) {
         if (!scanning) return
+        // 目录级并发扫描的进度回调可能乱序到达，倒退的数字不显示
+        if (done < scanDone) return
         scanDone = done
         scanTotal = total
         binding.scanProgress.isIndeterminate = total <= 0
@@ -876,15 +1036,16 @@ class MainActivity : AppCompatActivity() {
         if (!scanning) return
         scanning = false
         scanJob = null
+        // 列表即将整体换掉：还在后台跑的搜索结果不能盖回来
+        cancelPendingSearch()
         // 上次列表的拼音首字母缓存随本次扫描一起过期，避免长期累积
         initialsCache.clear()
         hideScanProgress()
-        // 剔除文件已不存在的失效记录（改名/删除后的残留）
-        val valid = result.filter { it.path.isEmpty() || File(it.path).exists() }
+        // 失效文件（改名/删除后的残留）已在扫描线程里剔除，这里只处理隐藏列表
         allSongs = if (hiddenSongs.isEmpty()) {
-            valid
+            result
         } else {
-            valid.filterNot { it.stableKey in hiddenSongs }
+            result.filterNot { it.stableKey in hiddenSongs }
         }
         songs = applyFilter(allSongs, currentSearch)
         adapter.submitList(songs)
@@ -968,33 +1129,33 @@ class MainActivity : AppCompatActivity() {
     // 不做变化监听，改为每次启动 App 后在后台自动扫描一次（见 onCreate），
     // 需要时用户也可以从菜单手动「重新扫描」。少了观察者与数量对账，逻辑更容易预期。
 
-    private fun applyFilter(list: List<Song>, query: String): List<Song> {
-        val filtered = if (query.isBlank()) {
+    /**
+     * 过滤 + 排序（纯计算，可在后台线程调用）：[mode]/[descending] 由调用方在主线程取好后传入，
+     * 避免后台读到刚被改写的字段。
+     */
+    private fun applyFilter(
+        list: List<Song>,
+        query: String,
+        mode: SortMode = sortMode,
+        descending: Boolean = sortDescending
+    ): List<Song> {
+        val parsed = SongSearchQuery.of(query)
+        val filtered = if (parsed == null) {
             list
         } else {
-            val lower = query.lowercase(Locale.getDefault())
-            // 纯字母（可含空格）的查询额外按拼音首字母匹配：wxhn → 我喜欢你
-            val initialsQuery = if (lower.all { it in 'a'..'z' || it == ' ' }) {
-                lower.filter { it in 'a'..'z' }
-            } else {
-                ""
-            }
             list.filter { song ->
-                song.title.lowercase().contains(lower) ||
-                    song.artist.lowercase().contains(lower) ||
-                    song.album.lowercase().contains(lower) ||
-                    fileNameOf(song).lowercase().contains(lower) ||
-                    (initialsQuery.isNotEmpty() && matchesInitials(song, initialsQuery))
+                SongSearch.matches(
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album,
+                    fileName = fileNameOf(song),
+                    query = parsed,
+                    initialsOf = ::initialsOf
+                )
             }
         }
-        return SongSort.sort(filtered, sortMode, sortDescending)
+        return SongSort.sort(filtered, mode, descending)
     }
-
-    /** 标题/作者/专辑的拼音首字母以查询串开头即算命中。 */
-    private fun matchesInitials(song: Song, query: String): Boolean =
-        initialsOf(song.title).startsWith(query) ||
-            initialsOf(song.artist).startsWith(query) ||
-            initialsOf(song.album).startsWith(query)
 
     /** 首字母换算有字符串编码开销，按文本缓存一份，避免每次输入都重算整张列表。 */
     private fun initialsOf(text: String): String {
@@ -1059,7 +1220,9 @@ class MainActivity : AppCompatActivity() {
         var position = adapter.currentList.indexOfFirst { it.stableKey == targetKey }
         if (position < 0 && currentSearch.isNotEmpty()) {
             binding.searchInput.setText("")
-            position = adapter.currentList.indexOfFirst { it.stableKey == targetKey }
+            // 清空搜索后要马上拿到完整列表来定位，不能等后台过滤结果
+            showSongsNow()
+            position = songs.indexOfFirst { it.stableKey == targetKey }
         }
         if (position < 0) {
             Toast.makeText(this, R.string.not_playing, Toast.LENGTH_SHORT).show()
@@ -1308,6 +1471,7 @@ class MainActivity : AppCompatActivity() {
             labelCurrent = song
             refreshSongLabels()
         }
+        updateLyricHint()
         if (!lyricsEnabled || frame == null) {
             binding.lyricArea.clear()
             binding.lyricArea.visibility = View.GONE
@@ -1315,6 +1479,36 @@ class MainActivity : AppCompatActivity() {
         }
         binding.lyricArea.visibility = View.VISIBLE
         binding.lyricArea.bind(frame.lines, frame.index, frame.startMs, frame.endMs, positionMs)
+    }
+
+    /**
+     * 歌词开关打开、当前歌曲又拿不到歌词，同时还没授权「媒体目录」时，
+     * 在歌词区显示「选择媒体目录」入口（Android 11 起 .lrc 只能经授权目录读取）。
+     */
+    private fun updateLyricHint() {
+        val s = service
+        val show = lyricsEnabled && s?.currentSong != null && !s.lyricsAvailable &&
+            MediaDirAccess.needsGrant(this)
+        val target = if (show) View.VISIBLE else View.GONE
+        if (binding.lyricHint.visibility != target) binding.lyricHint.visibility = target
+    }
+
+    /** 授权变化后重新判断每首歌有没有同名 .lrc，并让播放卡重读歌词。 */
+    private fun refreshLyricsAvailability() {
+        service?.reloadLyrics()
+        val snapshot = allSongs
+        if (snapshot.isEmpty()) {
+            renderState()
+            return
+        }
+        lifecycleScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                snapshot.map { it.copy(hasLyrics = Lyrics.sourceFor(this@MainActivity, it) != null) }
+            }
+            if (isFinishing || isDestroyed) return@launch
+            allSongs = updated
+            showSongsNow()
+        }
     }
 
     /** 时间行与上/下一首标签统一按可用宽度适配。 */
@@ -1412,6 +1606,14 @@ class MainActivity : AppCompatActivity() {
 
         binding.emptyIcon.visibility = if (scanning) View.GONE else View.VISIBLE
         when {
+            // 未同意隐私政策：界面照常可用，但不提示授权、不触发扫描
+            !privacyAccepted -> {
+                binding.emptyTitle.setText(R.string.privacy_gate_title)
+                binding.emptyHint.setText(R.string.privacy_gate_hint)
+                binding.emptyAction.setText(R.string.privacy_gate_action)
+                binding.emptyAction.visibility = View.VISIBLE
+            }
+
             scanning -> {
                 binding.emptyTitle.setText(R.string.scanning)
                 binding.emptyHint.text = ""
@@ -1444,6 +1646,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onEmptyActionClick() {
+        if (!privacyAccepted) {
+            showPrivacyConsentDialog()
+            return
+        }
         if (!hasAudioPermission()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
                 permissionRequested &&
@@ -1511,11 +1717,13 @@ class MainActivity : AppCompatActivity() {
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
 
-    /** 通知权限被拒时给出明确提示，并提供一键跳转系统设置的入口。 */
+    /** 通知权限被拒时给出明确提示，并提供一键跳转系统设置的入口；48 小时内不重复提示。 */
     private fun maybePromptNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (hasNotificationPermission() || notificationPromptShown) return
+        if (!AppSettings.notificationPromptAllowed(this)) return
         notificationPromptShown = true
+        AppSettings.markNotificationPrompt(this)
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.notification_permission_title)
             .setMessage(R.string.notification_permission_message)
@@ -1727,11 +1935,6 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.media_info_title_required, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (!hasWriteAccess()) {
-                dialog.dismiss()
-                requestWriteAccess { showMediaInfo(song) }
-                return@setOnClickListener
-            }
             // 标签直接写进文件、覆盖后不可撤销：保存前二次确认，并列出将要改动的字段
             val fields = mutableListOf<String>()
             if (title != originalTitle.trim()) fields.add(getString(R.string.media_info_label_title))
@@ -1746,11 +1949,8 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton(R.string.rename_cancel, null)
                 .setPositiveButton(R.string.media_info_confirm_ok) { _, _ ->
                     saveButton.isEnabled = false
-                    lifecycleScope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            TagWriter.write(target, title, artist, album, track)
-                        }
-                        if (isFinishing || isDestroyed) return@launch
+                    saveTags(song, target, title, artist, album, track) { result ->
+                        if (isFinishing || isDestroyed) return@saveTags
                         if (result.isOk) {
                             dialog.dismiss()
                             applyTagChange(song, title, artist, album, track)
@@ -1777,6 +1977,137 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 写入标签并按版本选择通道：
+     * Android 10 及以下直接改文件；11 起优先经已授权的媒体目录文档，
+     * 否则先向系统申请这张媒体条目的写授权，再经内容流覆盖。
+     * 结果一定会在主线程回调，[onDone] 负责关对话框或提示失败原因。
+     */
+    private fun saveTags(
+        song: Song,
+        file: File,
+        title: String,
+        artist: String,
+        album: String,
+        track: Int,
+        onDone: (TagWriter.Result) -> Unit
+    ) {
+        if (hasWriteAccess()) {
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    TagWriter.write(file, title, artist, album, track)
+                }
+                onDone(result)
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            // 写权限被拒绝：先申请，拿到权限后重走一遍
+            requestWriteAccess { saveTags(song, file, title, artist, album, track, onDone) }
+            return
+        }
+        val doc = MediaDirAccess.findDocument(this, song.path)
+        if (doc != null) {
+            writeTagsThrough(doc, song, title, artist, album, track, onDone)
+            return
+        }
+        val request = runCatching {
+            MediaStore.createWriteRequest(contentResolver, listOf(song.uri))
+        }.getOrNull()
+        if (request == null) {
+            onDone(
+                TagWriter.Result(
+                    TagWriter.Status.FAILED,
+                    getString(R.string.media_info_need_media_dir)
+                )
+            )
+            return
+        }
+        pendingTagWrite = {
+            writeTagsThrough(null, song, title, artist, album, track, onDone)
+        }
+        runCatching {
+            tagWriteConsentLauncher.launch(
+                IntentSenderRequest.Builder(request.intentSender).build()
+            )
+        }.onFailure {
+            pendingTagWrite = null
+            onDone(
+                TagWriter.Result(
+                    TagWriter.Status.FAILED,
+                    getString(R.string.media_info_write_denied)
+                )
+            )
+        }
+    }
+
+    /** 经内容流写标签：[doc] 为空时走 MediaStore 内容地址（系统写授权已通过）。 */
+    private fun writeTagsThrough(
+        doc: MediaDoc?,
+        song: Song,
+        title: String,
+        artist: String,
+        album: String,
+        track: Int,
+        onDone: (TagWriter.Result) -> Unit
+    ) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val source = object : TagWriteBridge.Source {
+                    override fun read(out: java.io.OutputStream): Boolean =
+                        if (doc != null) {
+                            MediaDirAccess.copyTo(this@MainActivity, doc, out)
+                        } else {
+                            runCatching {
+                                contentResolver.openInputStream(song.uri)?.use { input ->
+                                    input.copyTo(out)
+                                    true
+                                } ?: false
+                            }.getOrDefault(false)
+                        }
+
+                    override fun write(file: File): Boolean =
+                        if (doc != null) {
+                            runCatching {
+                                file.inputStream().use {
+                                    MediaDirAccess.copyFrom(this@MainActivity, doc, it)
+                                }
+                            }.getOrDefault(false)
+                        } else {
+                            runCatching {
+                                MediaDirAccess.overwrite(this@MainActivity, song.uri) { out ->
+                                    file.inputStream().use { it.copyTo(out) }
+                                }
+                                true
+                            }.getOrDefault(false)
+                        }
+                }
+                TagWriteBridge.write(cacheDir, source, title, artist, album, track)
+            }
+            if (result.isOk) syncMediaStoreRow(song, title, artist, album, track)
+            onDone(result)
+        }
+    }
+
+    /** 文件内容已改：尽量把媒体库条目的标签一起更新，重启后列表才不会显示旧值。 */
+    private fun syncMediaStoreRow(
+        song: Song,
+        title: String,
+        artist: String,
+        album: String,
+        track: Int
+    ) {
+        runCatching {
+            val values = android.content.ContentValues().apply {
+                put(MediaStore.Audio.Media.TITLE, title)
+                put(MediaStore.Audio.Media.ARTIST, artist)
+                put(MediaStore.Audio.Media.ALBUM, album)
+                if (track > 0) put(MediaStore.Audio.Media.TRACK, track)
+            }
+            contentResolver.update(song.uri, values, null, null)
+        }
+    }
+
     /** 写盘成功后同步列表、播放队列与通知里的歌曲信息，并让媒体库重新索引该文件。 */
     private fun applyTagChange(song: Song, title: String, artist: String, album: String, track: Int) {
         val key = song.stableKey
@@ -1787,8 +2118,7 @@ class MainActivity : AppCompatActivity() {
         }
         allSongs = allSongs.map(::updated)
         queueSongs = queueSongs.map(::updated)
-        songs = applyFilter(allSongs, currentSearch)
-        adapter.submitList(songs)
+        applySearch()
         // 队列里的同一首歌也要更新：否则播放卡片和通知仍显示旧标题
         service?.updateSongTags(key, title, artist, album, track)
         updateListMeta()
@@ -1814,25 +2144,26 @@ class MainActivity : AppCompatActivity() {
 
     /** 删除歌词前先确认，避免长按菜单误触。 */
     private fun deleteLyrics(song: Song) {
-        val file = Lyrics.lrcFileFor(song)
-        if (file == null) {
+        val source = Lyrics.sourceFor(this, song)
+        if (source == null) {
             Toast.makeText(this, R.string.lyric_missing, Toast.LENGTH_SHORT).show()
             return
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.lyric_delete_confirm_title)
-            .setMessage(getString(R.string.lyric_delete_confirm_message, file.name))
+            .setMessage(getString(R.string.lyric_delete_confirm_message, source.name))
             .setNegativeButton(R.string.delete_cancel, null)
-            .setPositiveButton(R.string.delete_ok) { _, _ -> performDeleteLyrics(song, file) }
+            .setPositiveButton(R.string.delete_ok) { _, _ -> performDeleteLyrics(song, source) }
             .show()
     }
 
-    private fun performDeleteLyrics(song: Song, file: File) {
-        if (!hasWriteAccess()) {
-            requestWriteAccess { performDeleteLyrics(song, file) }
+    private fun performDeleteLyrics(song: Song, source: Lyrics.LrcSource) {
+        // 走文件路径删除时仍需要写权限；已授权媒体目录里的文档不需要
+        if (source.usesFile && !hasWriteAccess()) {
+            requestWriteAccess { performDeleteLyrics(song, source) }
             return
         }
-        val deleted = runCatching { file.delete() }.getOrDefault(false)
+        val deleted = source.delete()
         if (!deleted) {
             Toast.makeText(this, R.string.lyric_delete_failed, Toast.LENGTH_LONG).show()
             return
@@ -1840,8 +2171,7 @@ class MainActivity : AppCompatActivity() {
         allSongs = allSongs.map {
             if (it.stableKey == song.stableKey) it.copy(hasLyrics = false) else it
         }
-        songs = applyFilter(allSongs, currentSearch)
-        adapter.submitList(songs)
+        applySearch()
         service?.reloadLyrics()
         Toast.makeText(this, R.string.lyric_deleted, Toast.LENGTH_SHORT).show()
     }
@@ -1874,7 +2204,7 @@ class MainActivity : AppCompatActivity() {
                 deleteByFile(song)
             }
         } else if (deleteViaMediaStore(song)) {
-            // 已通过 MediaStore 删除，无需「所有文件访问」
+            // 已通过 MediaStore 删除，无需文件路径写权限
         } else if (hasWriteAccess()) {
             deleteByFile(song)
         } else {
@@ -1882,7 +2212,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Android 10 起可直接通过 MediaStore 删除音乐条目，这条路径不需要全盘访问权限。 */
+    /** Android 10 起可直接通过 MediaStore 删除音乐条目，这条路径不需要文件路径写权限。 */
     private fun deleteViaMediaStore(song: Song): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val removed = runCatching { contentResolver.delete(song.uri, null, null) }
@@ -1923,23 +2253,19 @@ class MainActivity : AppCompatActivity() {
      * 没有歌词或删除失败都只跳过，不影响媒体文件的删除结果。
      */
     private fun deleteLyricsBeside(song: Song) {
-        val file = Lyrics.lrcFileFor(song) ?: return
-        val path = file.absolutePath
+        val source = Lyrics.sourceFor(this, song) ?: return
         val shared = allSongs.any {
-            it.stableKey != song.stableKey && Lyrics.lrcFileFor(it)?.absolutePath == path
+            it.stableKey != song.stableKey && Lyrics.sourceFor(this, it)?.key == source.key
         }
         if (shared) return
-        runCatching { file.delete() }
+        source.delete()
     }
 
     /** 从列表移除（文件删除或移出列表共用）：同步队列并刷新界面。 */
     private fun dropFromList(song: Song) {
         allSongs = allSongs.filterNot { it.stableKey == song.stableKey }
         queueSongs = queueSongs.filterNot { it.stableKey == song.stableKey }
-        songs = applyFilter(allSongs, currentSearch)
-        adapter.submitList(songs)
-        updateEmptyState()
-        updateListMeta()
+        applySearch()
 
         // 移除当前歌曲时保留其余队列并顺延播放，不再清空队列
         service?.removeFromQueue(song)
@@ -2022,10 +2348,27 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- 批量重命名 ----------------
 
+    /** 一次改名成功：原文件名与新文件名的对照，供用户核对。 */
+    private data class RenameSuccess(val originalName: String, val newName: String)
+
+    /** 一次改名失败：原文件名与用户能看懂的原因。 */
+    private data class RenameFailure(val originalName: String, val reason: String)
+
+    /** 批量改名结果：成功对照、失败明细，以及本来就符合格式、无需改动的数量。 */
+    private data class RenameReport(
+        val successes: List<RenameSuccess> = emptyList(),
+        val failures: List<RenameFailure> = emptyList(),
+        val unchanged: Int = 0
+    ) {
+        val changed: Int get() = successes.size
+        val failed: Int get() = failures.size
+    }
+
     private fun showRenameDialog() {
         // 批量命名作用于整个媒体列表，不受搜索过滤影响
         if (allSongs.isEmpty()) return
-        if (!hasWriteAccess()) {
+        // Android 11 起没有文件路径写权限，重命名需要已授权的媒体目录
+        if (!hasWriteAccess() && !MediaDirAccess.isGranted(this)) {
             requestWriteAccess { showRenameDialog() }
             return
         }
@@ -2105,21 +2448,19 @@ class MainActivity : AppCompatActivity() {
         var conflicts = 0
         for (song in allSongs) {
             val raw = applyTemplate(song, template, unknownTitle, unknownArtist)
-            val name = sanitizeName(raw)
+            val extension = File(song.path).extension
+            val sanitized = RenameNaming.sanitizeName(raw, extension)
+            val name = sanitized.text
             if (name.isEmpty()) {
                 blank++
                 continue
             }
-            if (Normalizer.normalize(raw, Normalizer.Form.NFC).trim()
-                    .length > RenameNaming.MAX_FILE_NAME_LENGTH
-            ) {
-                trimmed++
-            }
+            if (sanitized.shortened) trimmed++
             if (template.contains("专辑") && song.album.isBlank()) missingAlbum++
             if (template.contains("序号") && song.trackNumber <= 0) missingTrack++
             // 只有同目录、同扩展名的目标才会互相覆盖；renameSongs 会给第二首起加 (2)
             val key = File(song.path).parent.orEmpty() + "/" + name + "." +
-                File(song.path).extension.lowercase(Locale.ROOT)
+                extension.lowercase(Locale.ROOT)
             val count = (seen[key] ?: 0) + 1
             seen[key] = count
             if (count == 2) conflicts++
@@ -2133,15 +2474,7 @@ class MainActivity : AppCompatActivity() {
         if (blank > 0) lines.add(getString(R.string.rename_preview_blank, blank))
         if (missingAlbum > 0) lines.add(getString(R.string.rename_preview_no_album, missingAlbum))
         if (missingTrack > 0) lines.add(getString(R.string.rename_preview_no_track, missingTrack))
-        if (trimmed > 0) {
-            lines.add(
-                getString(
-                    R.string.rename_preview_trimmed,
-                    trimmed,
-                    RenameNaming.MAX_FILE_NAME_LENGTH
-                )
-            )
-        }
+        if (trimmed > 0) lines.add(getString(R.string.rename_preview_trimmed, trimmed))
         view.text = lines.joinToString("\n")
     }
 
@@ -2159,7 +2492,7 @@ class MainActivity : AppCompatActivity() {
         val unknownArtist = getString(R.string.unknown_artist)
 
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val report = withContext(Dispatchers.IO) {
                 renameSongs(targets, template, unknownTitle, unknownArtist) { done ->
                     handler.post {
                         if (!isFinishing && !isDestroyed) binding.scanProgress.progress = done
@@ -2169,15 +2502,57 @@ class MainActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return@launch
             binding.scanProgress.visibility = View.GONE
             binding.scanProgress.isIndeterminate = true
-            val message = if (result.second == 0) {
-                getString(R.string.rename_finished, result.first)
-            } else {
-                getString(R.string.rename_failed_count, result.first, result.second)
-            }
-            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            showRenameReport(report)
             // 媒体库已刷新完成，立即重新扫描（会剔除失效文件并重建播放队列）
             startScan(fromUser = false)
         }
+    }
+
+    /** 改名结果：失败的逐条列出原名与原因，成功的给出原名到新名的对照。 */
+    private fun showRenameReport(report: RenameReport) {
+        if (report.changed == 0 && report.failed == 0) {
+            Toast.makeText(this, R.string.rename_result_all_same, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val view = layoutInflater.inflate(R.layout.dialog_rename_result, null)
+        val summary = view.findViewById<TextView>(R.id.renameResultSummary)
+        val list = view.findViewById<ListView>(R.id.renameResultList)
+        val summaryText = getString(R.string.rename_result_summary, report.changed, report.failed)
+        summary.text = if (report.unchanged > 0) {
+            summaryText + "\n" + getString(R.string.rename_result_unchanged, report.unchanged)
+        } else {
+            summaryText
+        }
+        // 先列失败项，用户最需要看的是哪些没改成、为什么
+        val rows = ArrayList<Map<String, String>>(report.failed + report.changed)
+        for (failure in report.failures) {
+            rows.add(
+                mapOf(
+                    "name" to failure.originalName,
+                    "detail" to getString(R.string.rename_result_failure, failure.reason)
+                )
+            )
+        }
+        for (success in report.successes) {
+            rows.add(
+                mapOf(
+                    "name" to success.originalName,
+                    "detail" to getString(R.string.rename_result_success, success.newName)
+                )
+            )
+        }
+        list.adapter = SimpleAdapter(
+            this,
+            rows,
+            android.R.layout.simple_list_item_2,
+            arrayOf("name", "detail"),
+            intArrayOf(android.R.id.text1, android.R.id.text2)
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.rename_result_title)
+            .setView(view)
+            .setPositiveButton(R.string.action_confirm, null)
+            .show()
     }
 
     private fun renameSongs(
@@ -2186,59 +2561,111 @@ class MainActivity : AppCompatActivity() {
         unknownTitle: String,
         unknownArtist: String,
         onProgress: (Int) -> Unit = {}
-    ): Pair<Int, Int> {
-        var success = 0
-        var failed = 0
+    ): RenameReport {
+        val successes = ArrayList<RenameSuccess>()
+        val failures = ArrayList<RenameFailure>()
+        var unchanged = 0
         val renamedPairs = ArrayList<Pair<String, String>>()
+        // 没有文件路径写权限时改名走已授权的媒体目录，目录列表按目录缓存
+        val pathWritable = hasWriteAccess()
+        val dirNames = HashMap<String, Set<String>>()
 
         for ((index, song) in list.withIndex()) {
             // 每 5 首上报一次进度，避免几千首时刷屏主线程
             if (index % 5 == 0 || index == list.lastIndex) onProgress(index + 1)
             if (song.path.isEmpty()) {
-                failed++
+                failures.add(RenameFailure(song.title, getString(R.string.rename_reason_no_path)))
                 continue
             }
             val source = File(song.path)
-            if (!source.isFile) {
-                failed++
-                continue
-            }
-            val base = sanitizeName(
-                applyTemplate(song, template, unknownTitle, unknownArtist)
-            )
-            if (base.isEmpty()) {
-                failed++
+            if (pathWritable && !source.isFile) {
+                failures.add(
+                    RenameFailure(source.name, getString(R.string.rename_reason_missing_file))
+                )
                 continue
             }
             val extension = source.extension
+            val base = RenameNaming.sanitizeFileName(
+                applyTemplate(song, template, unknownTitle, unknownArtist),
+                extension
+            )
+            if (base.isEmpty()) {
+                failures.add(
+                    RenameFailure(source.name, getString(R.string.rename_reason_invalid_name))
+                )
+                continue
+            }
             val targetName = if (extension.isEmpty()) base else "$base.$extension"
             if (source.name == targetName) {
-                success++
+                unchanged++
+                continue
+            }
+            // 先定位同名 .lrc：音频改名之后就按原文件名找不到了
+            val lyric = Lyrics.sourceFor(this, song)
+            if (!pathWritable) {
+                val dir = source.parent.orEmpty()
+                val names = dirNames[dir]
+                    ?: MediaDirAccess.childNames(this, dir)?.also { dirNames[dir] = it }
+                if (names == null) {
+                    failures.add(
+                        RenameFailure(source.name, getString(R.string.rename_reason_no_access))
+                    )
+                    continue
+                }
+                val uniqueName = uniqueMediaName(names, base, extension)
+                if (uniqueName == null) {
+                    failures.add(
+                        RenameFailure(source.name, getString(R.string.rename_reason_duplicate))
+                    )
+                    continue
+                }
+                val doc = MediaDirAccess.findDocument(this, song.path)
+                if (doc == null) {
+                    failures.add(
+                        RenameFailure(source.name, getString(R.string.rename_reason_missing_file))
+                    )
+                    continue
+                }
+                val renamedDoc = MediaDirAccess.rename(this, doc, uniqueName)
+                    .also { dirNames.remove(dir) }
+                if (renamedDoc == null) {
+                    failures.add(
+                        RenameFailure(source.name, getString(R.string.rename_reason_denied))
+                    )
+                    continue
+                }
+                val newPath = File(dir, renamedDoc.name).absolutePath
+                renamedPairs.add(song.path to newPath)
+                if (lyric != null) {
+                    val lrcName = renamedDoc.name.substringBeforeLast('.') + ".lrc"
+                    if (!names.contains(lrcName.lowercase(Locale.ROOT))) {
+                        lyric.renameTo(lrcName)
+                    }
+                }
+                successes.add(RenameSuccess(source.name, renamedDoc.name))
                 continue
             }
             val target = uniqueTarget(source.parentFile, base, extension)
             if (target == null) {
-                failed++
+                failures.add(
+                    RenameFailure(source.name, getString(R.string.rename_reason_duplicate))
+                )
                 continue
             }
-            // 先定位同名 .lrc：音频改名之后就按原文件名找不到了
-            val lyric = Lyrics.lrcFileFor(song)
             val renamed = runCatching { source.renameTo(target) }.getOrDefault(false)
             if (renamed) {
                 renamedPairs.add(source.absolutePath to target.absolutePath)
                 // 同名 .lrc 跟着音频一起改名：旧实现只改音频，改完歌词文件名对不上，
                 // 列表里的「词」标记与播放卡歌词都会变成“没有歌词”
                 if (lyric != null) {
-                    val lrcTarget = File(target.parentFile, target.name.substringBeforeLast('.') + ".lrc")
-                    if (!lrcTarget.exists() &&
-                        runCatching { lyric.renameTo(lrcTarget) }.getOrDefault(false)
-                    ) {
-                        renamedPairs.add(lyric.absolutePath to lrcTarget.absolutePath)
+                    val lrcName = target.name.substringBeforeLast('.') + ".lrc"
+                    if (!File(target.parentFile, lrcName).exists()) {
+                        lyric.renameTo(lrcName)
                     }
                 }
-                success++
+                successes.add(RenameSuccess(source.name, target.name))
             } else {
-                failed++
+                failures.add(RenameFailure(source.name, renameFailureReason(source, target)))
             }
         }
 
@@ -2247,7 +2674,14 @@ class MainActivity : AppCompatActivity() {
             scanPathsAndWait(renamedPairs.flatMap { listOf(it.first, it.second) })
         }
 
-        return success to failed
+        return RenameReport(successes, failures, unchanged)
+    }
+
+    /** 改名失败时系统只回一个 false，这里按现场情况给出用户能看懂的原因。 */
+    private fun renameFailureReason(source: File, target: File): String = when {
+        target.exists() -> getString(R.string.rename_reason_exists)
+        source.parentFile?.canWrite() == false -> getString(R.string.rename_reason_readonly)
+        else -> getString(R.string.rename_reason_denied)
     }
 
     /** 通知媒体库刷新指定路径，并等待扫描完成（最多 5 秒）。 */
@@ -2280,8 +2714,6 @@ class MainActivity : AppCompatActivity() {
         unknownArtist = unknownArtist
     )
 
-    private fun sanitizeName(name: String): String = RenameNaming.sanitizeFileName(name)
-
     private fun uniqueTarget(dir: File?, base: String, extension: String): File? {
         if (dir == null) return null
         fun fileFor(name: String): File =
@@ -2297,8 +2729,22 @@ class MainActivity : AppCompatActivity() {
         return candidate
     }
 
+    /** 无文件路径访问时的重名检查：用已授权目录里的文件名（小写）判重。 */
+    private fun uniqueMediaName(names: Set<String>, base: String, extension: String): String? {
+        val suffix = if (extension.isEmpty()) "" else ".$extension"
+        var candidate = base
+        var index = 2
+        while (names.contains("$candidate$suffix".lowercase(Locale.ROOT))) {
+            if (index > 999) return null
+            candidate = "$base ($index)"
+            index++
+        }
+        return "$candidate$suffix"
+    }
+
     // ---------------- 文件写权限 ----------------
 
+    /** 能否用文件路径直接写共享目录：Android 10 及以下靠写权限，11 起系统不再提供。 */
     private fun hasWriteAccess(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
@@ -2310,34 +2756,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 「所有文件访问」是可选权限：先说明用途，拒绝后播放与浏览不受影响。 */
+    /**
+     * 需要写共享目录时先确保拿到写入通道：
+     * Android 10 及以下申请写权限，11 起改为授权媒体目录（写标签另有系统写授权）。
+     */
     private fun requestWriteAccess(action: () -> Unit) {
         pendingWriteAction = action
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             writePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             return
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.write_access_title)
-            .setMessage(R.string.write_access_message)
-            .setNegativeButton(R.string.delete_cancel) { _, _ ->
-                pendingWriteAction = null
-                Toast.makeText(this, R.string.write_access_denied, Toast.LENGTH_LONG).show()
-            }
-            .setPositiveButton(R.string.write_access_open) { _, _ ->
-                awaitingAllFilesAccess = true
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-                val opened = runCatching { startActivity(intent) }.isSuccess
-                if (!opened) {
-                    runCatching {
-                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                    }
-                }
-            }
-            .show()
+        pendingDirAction = {
+            val pending = pendingWriteAction
+            pendingWriteAction = null
+            pending?.invoke()
+        }
+        Toast.makeText(this, R.string.media_dir_needed_write, Toast.LENGTH_SHORT).show()
+        mediaDirPicker.launch(null)
     }
 
     private companion object {
@@ -2357,6 +2792,9 @@ class MainActivity : AppCompatActivity() {
         /** 命名格式预览：示例取前几首，输入停顿后再刷新。 */
         const val PREVIEW_SAMPLE_COUNT = 3
         const val PREVIEW_DEBOUNCE_MS = 250L
+
+        /** 搜索框输入停顿多久后才真正过滤。 */
+        const val SEARCH_DEBOUNCE_MS = 250L
 
         val TEMPLATE_TOKENS = listOf("歌名", "歌手", "专辑", "序号")
     }

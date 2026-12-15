@@ -6,28 +6,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 列表「词」标记的判定：
- * 同名 .lrc 恒可用；内嵌歌词只有「读取内嵌歌词」打开时才算可用，
- * 关闭时仅由「嵌」标记说明文件里确有内嵌歌词。
+ * 列表歌词标记的来源判定：同名 .lrc 恒优先，没有外部文件时才用内嵌歌词
+ * （且需「读取内嵌歌词」打开）；两者都没有则不显示标记。
  */
 class SongLyricsTest {
 
     @Test
-    fun lrcAlwaysUsable() {
-        assertTrue(lyricsUsable(hasLrc = true, hasEmbedded = false, embeddedEnabled = false))
-        assertTrue(lyricsUsable(hasLrc = true, hasEmbedded = true, embeddedEnabled = false))
+    fun externalLrcAlwaysWins() {
+        assertEquals(
+            LyricSourceKind.EXTERNAL,
+            lyricSourceKind(hasLrc = true, hasEmbedded = false, embeddedEnabled = false)
+        )
+        // 同时有 .lrc 与内嵌歌词时仍只用 .lrc，不能标「嵌」
+        assertEquals(
+            LyricSourceKind.EXTERNAL,
+            lyricSourceKind(hasLrc = true, hasEmbedded = true, embeddedEnabled = true)
+        )
     }
 
     @Test
-    fun embeddedUsableOnlyWhenEnabled() {
-        assertTrue(lyricsUsable(hasLrc = false, hasEmbedded = true, embeddedEnabled = true))
-        assertFalse(lyricsUsable(hasLrc = false, hasEmbedded = true, embeddedEnabled = false))
+    fun embeddedOnlyWhenNoLrcAndEnabled() {
+        assertEquals(
+            LyricSourceKind.EMBEDDED,
+            lyricSourceKind(hasLrc = false, hasEmbedded = true, embeddedEnabled = true)
+        )
+        assertEquals(
+            LyricSourceKind.NONE,
+            lyricSourceKind(hasLrc = false, hasEmbedded = true, embeddedEnabled = false)
+        )
     }
 
     @Test
-    fun noLyricsNeverUsable() {
-        assertFalse(lyricsUsable(hasLrc = false, hasEmbedded = false, embeddedEnabled = true))
-        assertFalse(lyricsUsable(hasLrc = false, hasEmbedded = false, embeddedEnabled = false))
+    fun noLyricsShowsNoBadge() {
+        assertEquals(
+            LyricSourceKind.NONE,
+            lyricSourceKind(hasLrc = false, hasEmbedded = false, embeddedEnabled = true)
+        )
+        assertEquals(
+            LyricSourceKind.NONE,
+            lyricSourceKind(hasLrc = false, hasEmbedded = false, embeddedEnabled = false)
+        )
     }
 
     @Test

@@ -26,30 +26,41 @@ object MetadataReader {
 
     private const val HEAD_LIMIT = 2 * 1024 * 1024
     private const val TAIL_LIMIT = 512 * 1024
-    /** 只判断有无内嵌歌词时的头部上限：MP4/OGG 的标签都在开头，256KB 足够。 */
+    /** 轻量读取的头部上限：MP4/OGG 的标签都在开头，256KB 足够。 */
     private const val LIGHT_HEAD_LIMIT = 256 * 1024
 
+    /** 读取方式：完整、只判断歌词、扫描时读标签（轻量优先）。 */
+    private enum class ReadMode { FULL, LYRICS, SCAN }
+
     fun read(context: Context, path: String, uri: Uri): TrackTags? =
-        readInternal(context, path, uri, light = false)
+        readInternal(context, path, uri, ReadMode.FULL)
 
     /**
      * 只判断「有没有内嵌歌词」，供扫描时一次性入库：
      * ID3v2 按标签头里声明的长度精确读取，其余格式读固定小窗口，不整块读 2MB。
      */
     fun hasEmbeddedLyrics(context: Context, path: String, uri: Uri): Boolean =
-        readInternal(context, path, uri, light = true)?.lyrics != null
+        readInternal(context, path, uri, ReadMode.LYRICS)?.lyrics != null
+
+    /**
+     * 扫描时读标签：默认只读轻量窗口（ID3v2 按标签头声明的长度精确读，其它格式 256KB），
+     * 头部已经给出标题/作者/专辑/序号时连尾部 512KB 都不读；
+     * 只有轻量窗口被截断又一无所获时，才补读完整首尾。
+     */
+    fun readForScan(context: Context, path: String, uri: Uri): TrackTags? =
+        readInternal(context, path, uri, ReadMode.SCAN)
 
     private fun readInternal(
         context: Context,
         path: String,
         uri: Uri,
-        light: Boolean
+        mode: ReadMode
     ): TrackTags? {
         return runCatching {
             val file = path.takeIf { it.isNotEmpty() }?.let(::File)
             if (file != null && file.isFile && file.canRead()) {
-                parse(readHead(file, light), readTail(file))
-            } else if (light) {
+                readFromFile(file, mode)
+            } else if (mode == ReadMode.LYRICS) {
                 // 没有可读路径时只取开头一段，够判断常见格式的歌词标签
                 val head = context.contentResolver.openInputStream(uri)?.use { input ->
                     val buffer = ByteArray(LIGHT_HEAD_LIMIT)
@@ -68,6 +79,40 @@ object MetadataReader {
             }
         }.getOrNull()
     }
+
+    /**
+     * 只按文件路径读标签，不经过 ContentResolver。
+     * 扫描与单元测试都走这一条路径，测试覆盖的就是线上用的代码。
+     */
+    internal fun readFile(file: File, scan: Boolean = false): TrackTags? =
+        readFromFile(file, if (scan) ReadMode.SCAN else ReadMode.FULL)
+
+    private fun readFromFile(file: File, mode: ReadMode): TrackTags? {
+        if (!file.isFile || !file.canRead()) return null
+        val head = readHead(file, mode)
+        val main = parseHead(head)
+        // 头部标签已齐全时省掉尾部 512KB；文本修复仍要照常做
+        if (mode == ReadMode.SCAN && !needsTail(main)) return merge(main, null)
+        val merged = merge(main, parseTail(readTail(file)))
+        if (mode == ReadMode.SCAN && !merged.hasCoreTags &&
+            head.size < file.length() && mayHoldDeeperTags(head)
+        ) {
+            // 轻量窗口截断且没读到任何标签：这类容器格式的标签可能排在封面之后
+            return readFromFile(file, ReadMode.FULL) ?: merged
+        }
+        return merged
+    }
+
+    /** 扫描时尾部是否还有必要读：核心标签齐全时尾部只有同样的兜底值。 */
+    private fun needsTail(tags: TrackTags): Boolean =
+        tags.title == null || tags.artist == null || tags.album == null || tags.trackNumber <= 0
+
+    private val TrackTags.hasCoreTags: Boolean
+        get() = title != null || artist != null
+
+    /** 轻量窗口可能截断标签、值得补读完整的容器格式：FLAC / OGG / MP4。 */
+    private fun mayHoldDeeperTags(head: ByteArray): Boolean =
+        startsWith(head, "fLaC") || startsWith(head, "OggS") || isMp4(head)
 
     /**
      * 没有可读路径时按文件描述符定位首尾，避免把整首（无损文件可达上百 MB）
@@ -104,10 +149,10 @@ object MetadataReader {
         }
     }
 
-    private fun readHead(file: File, light: Boolean): ByteArray {
+    private fun readHead(file: File, mode: ReadMode): ByteArray {
         RandomAccessFile(file, "r").use { raf ->
             val length = raf.length()
-            if (!light) {
+            if (mode == ReadMode.FULL) {
                 val size = minOf(length, HEAD_LIMIT.toLong()).toInt()
                 val data = ByteArray(size)
                 raf.readFully(data)
@@ -139,15 +184,23 @@ object MetadataReader {
         }
     }
 
-    private fun parse(head: ByteArray, tail: ByteArray): TrackTags {
-        val main = when {
-            startsWith(head, "ID3") -> parseId3v2(head)
-            startsWith(head, "fLaC") -> parseFlac(head)
-            startsWith(head, "OggS") -> parseOgg(head)
-            isMp4(head) -> parseMp4(head)
-            else -> TrackTags()
-        }
-        val fallback = parseApeTag(tail) ?: parseId3v1(tail)
+    private fun parse(head: ByteArray, tail: ByteArray): TrackTags =
+        merge(parseHead(head), parseTail(tail))
+
+    /** 头部容器里的主标签（ID3v2 / FLAC / OGG / MP4）。 */
+    private fun parseHead(head: ByteArray): TrackTags = when {
+        startsWith(head, "ID3") -> parseId3v2(head)
+        startsWith(head, "fLaC") -> parseFlac(head)
+        startsWith(head, "OggS") -> parseOgg(head)
+        isMp4(head) -> parseMp4(head)
+        else -> TrackTags()
+    }
+
+    /** 尾部兜底标签（APE / ID3v1）。 */
+    private fun parseTail(tail: ByteArray): TrackTags? =
+        parseApeTag(tail) ?: parseId3v1(tail)
+
+    private fun merge(main: TrackTags, fallback: TrackTags?): TrackTags {
         // 标签文本同样经过乱码修复（部分文件的标签是双重误解码的 GBK）
         return TrackTags(
             title = TextFix.fix(main.title ?: fallback?.title),

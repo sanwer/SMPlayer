@@ -22,16 +22,26 @@ data class Song(
     val hasEmbeddedLyrics: Boolean = false
 )
 
-/** 播放时是否能拿到歌词（纯逻辑，便于单测）。 */
-fun lyricsUsable(hasLrc: Boolean, hasEmbedded: Boolean, embeddedEnabled: Boolean): Boolean =
-    hasLrc || (hasEmbedded && embeddedEnabled)
+/** 列表标记与播放页共用的歌词来源：外部 .lrc 优先，其次内嵌歌词。 */
+enum class LyricSourceKind { NONE, EXTERNAL, EMBEDDED }
 
 /**
- * 播放时是否真的能显示歌词：同名 .lrc 恒可用；
- * 内嵌歌词取决于设置页的「读取内嵌歌词」开关。
+ * 歌词来源判定（纯逻辑，便于单测）：同名 .lrc 恒优先；
+ * 没有外部文件时，只有「读取内嵌歌词」打开才算有内嵌来源。
+ * 播放页与列表标记都按它判定，避免标「词」却显示内嵌内容。
  */
-fun Song.hasUsableLyrics(embeddedEnabled: Boolean): Boolean =
-    lyricsUsable(hasLyrics, hasEmbeddedLyrics, embeddedEnabled)
+fun lyricSourceKind(
+    hasLrc: Boolean,
+    hasEmbedded: Boolean,
+    embeddedEnabled: Boolean
+): LyricSourceKind = when {
+    hasLrc -> LyricSourceKind.EXTERNAL
+    hasEmbedded && embeddedEnabled -> LyricSourceKind.EMBEDDED
+    else -> LyricSourceKind.NONE
+}
+
+fun Song.lyricSourceKind(embeddedEnabled: Boolean): LyricSourceKind =
+    lyricSourceKind(hasLyrics, hasEmbeddedLyrics, embeddedEnabled)
 
 /** 扫描后仍然稳定的唯一标识：优先文件路径，其次 content URI。 */
 val Song.stableKey: String

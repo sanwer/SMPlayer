@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SMPlayer：一个完全离线的 Android 本地音乐播放器，不联网、不上传任何数据。">
+<title>SMPlayer · Sanwer</title>
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<header class="site-header">
+	<div class="wrap header-inner">
+		<a class="brand" href="https://sanwer.com/">Sanwer</a>
+		<nav class="site-nav" aria-label="主导航">
+			<ul>
+				<li><a href="../index.html">首页</a></li>
+				<li><a href="../Browser/">Browser</a></li>
+				<li><a href="index.html" aria-current="page">SMPlayer</a></li>
+			</ul>
+		</nav>
+	</div>
+</header>
+
+<main>
+	<div class="wrap">
+		<section class="hero">
+			<h1>SMPlayer</h1>
+			<p class="lede">完全离线的 Android 本地音乐播放器：打开即扫描本机音频，直接播放，不联网、不上传任何数据。</p>
+			<div class="actions">
+				<a class="btn primary" href="https://github.com/sanwer/SMPlayer">源码仓库</a>
+				<a class="btn" href="privacy-policy.html">隐私政策</a>
+			</div>
+		</section>
+
+		<section class="section" id="features">
+			<h2>功能特性</h2>
+			<ul class="features">
+				<li><strong>扫描</strong>：扫描范围可选整个存储或指定目录，并按最小时长过滤铃声、提示音。</li>
+				<li><strong>解码</strong>：基于 libVLC 解码，覆盖常见无损与有损格式。</li>
+				<li><strong>歌词</strong>：同名 <code>.lrc</code> 与音频内嵌歌词，两者可分别开关；双语歌词只显示原文；支持逐字染色、按曲微调偏移（偏移优先写回 <code>.lrc</code>，不可写时只记在本机）。</li>
+				<li><strong>列表</strong>：按标题 / 歌手 / 专辑 / 时长排序，双行显示标题与歌手；滚动与拖动滚动条结束后吸附整行。</li>
+				<li><strong>批量统一命名</strong>：常用格式下拉 + 可直接编辑，支持歌名 / 歌手 / 专辑 / 序号占位符；重命名前预览结果并提示同名冲突、字段缺失。</li>
+				<li><strong>播放</strong>：播放卡片、通知栏与锁屏媒体卡片、睡眠定时，以及随机与循环模式。</li>
+			</ul>
+		</section>
+
+		<section class="section" id="formats">
+			<h2>格式支持</h2>
+			<dl class="specs">
+				<dt>无损</dt>
+				<dd>FLAC / ALAC / APE / WavPack / WAV / AIFF / TTA / DSD</dd>
+				<dt>有损</dt>
+				<dd>MP3 / AAC（M4A、M4B）/ OGG / Opus / MPC / WMA / MP2 / AC3</dd>
+			</dl>
+		</section>
+
+		<section class="section" id="privacy">
+			<h2>隐私与权限</h2>
+			<div class="callout">
+				<p>应用不申请网络权限，不收集、不上传任何数据；没有广告、统计、推送或崩溃上报等第三方 SDK。播放记录、歌词偏移与偏好只保存在本机，卸载即删除。</p>
+			</div>
+			<ul class="features">
+				<li><strong>存储权限</strong>：只申请音频读取（Android 13 及以上为 <code>READ_MEDIA_AUDIO</code>，更低版本为 <code>READ_EXTERNAL_STORAGE</code>），不申请全盘存储权限；扫描、播放与删除走 MediaStore。</li>
+				<li><strong>媒体目录（可选）</strong>：Android 11 及以上无法按路径读写共享目录，因此读取同名 <code>.lrc</code>、批量重命名、写入媒体标签时，需要你在应用内用系统选择器授权一个「媒体目录」，只授予该目录的读写；写入标签时若文件不在已授权目录内，会再向系统申请这一次的写授权。</li>
+				<li><strong>Android 10 及以下</strong>：由系统允许直接按路径访问，写操作申请存储写权限即可。</li>
+			</ul>
+			<p class="link-line">完整说明见 <a href="privacy-policy.html">隐私政策</a>。</p>
+		</section>
+
+		<section class="section" id="build">
+			<h2>构建</h2>
+			<dl class="specs">
+				<dt>JDK</dt>
+				<dd>17</dd>
+				<dt>Android SDK</dt>
+				<dd>compileSdk 34 / targetSdk 34，minSdk 21</dd>
+			</dl>
+			<pre><code>./gradlew assembleDebug        # 产出 app/build/outputs/apk/debug/SMPlayer-debug.apk
+./gradlew testDebugUnitTest    # 单元测试</code></pre>
+			<p>Windows 下用 <code>gradlew.bat</code>。发布签名可选：在仓库根目录新建 <code>keystore.properties</code>（已被 <code>.gitignore</code> 忽略）或设置同名环境变量 <code>RELEASE_STORE_FILE</code> / <code>RELEASE_STORE_PASSWORD</code> / <code>RELEASE_KEY_ALIAS</code> / <code>RELEASE_KEY_PASSWORD</code>；四项缺省时 release 产出未签名 APK，debug 回退到默认调试签名。不要把证书与口令提交到仓库。</p>
+		</section>
+
+		<section class="section" id="license">
+			<h2>开源与许可</h2>
+			<ul class="features">
+				<li><strong>源码仓库</strong>：<a href="https://github.com/sanwer/SMPlayer">github.com/sanwer/SMPlayer</a>，本项目自身源码以 MIT License 发布。</li>
+				<li><strong>libVLC 3.6.4</strong>（<code>org.videolan.android:libvlc-all:3.6.4</code>，上游 VLC 3.0.22-rc1）：GNU LGPL v2.1 或更高版本。未修改其源码，以独立动态库形式随 APK 分发，应用通过动态链接调用；可解压 APK 替换 <code>lib/&lt;abi&gt;/</code> 下的 <code>.so</code> 后重新签名，或用本仓库源码配合替换后的库重新构建。</li>
+				<li><strong>AndroidX 与 Material Components</strong>：Apache License 2.0；Kotlin 标准库与协程、Gradle 构建工具同样沿用 Apache License 2.0。</li>
+				<li><strong>第三方清单</strong>：完整组件清单、NOTICE 与 Apache-2.0 全文见仓库的 <code>THIRD-PARTY-NOTICES.txt</code>；同一份文本随 APK 分发，可在应用「关于 → 开源许可」页离线阅读。</li>
+			</ul>
+		</section>
+	</div>
+</main>
+
+<footer class="site-footer">
+	<div class="wrap footer-inner">
+		<span>© 2016–2026 Sanwer</span>
+		<span>Hosted by <a href="https://github.com/">GitHub</a></span>
+	</div>
+</footer>
+</body>
+</html>

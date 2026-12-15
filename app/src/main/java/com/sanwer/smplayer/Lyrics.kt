@@ -51,8 +51,73 @@ enum class LyricFileError(val messageRes: Int) {
 /**
  * 读取与音频同目录、同文件名的 .lrc 歌词。
  * 支持一行多个时间标签、[offset:xx] 偏移以及 UTF-8 / GB18030 编码。
+ *
+ * .lrc 是非媒体文件：Android 11 起不能用文件路径直接读取共享目录里的它，
+ * 这类设备上改走用户授权的「媒体目录」（见 [MediaDirAccess]），
+ * 两条通道的行为都收在 [LrcSource] 里。
  */
 object Lyrics {
+
+    /** 一份可读写、可删除与改名的 .lrc。 */
+    interface LrcSource {
+        val name: String
+
+        /** 同一份歌词的稳定标识，用来判断两首歌是否指向同一个 .lrc。 */
+        val key: String
+
+        /** 是否依赖文件路径（只有 Android 10 及以下能写）。 */
+        val usesFile: Boolean
+
+        fun length(): Long
+
+        fun readBytes(): ByteArray?
+
+        /** 整体替换文件内容；成功返回 null。 */
+        fun replaceBytes(bytes: ByteArray): LyricFileError?
+
+        fun delete(): Boolean
+
+        fun renameTo(newName: String): Boolean
+    }
+
+    private class FileLrcSource(private val file: File) : LrcSource {
+        override val name: String get() = file.name
+        override val key: String get() = file.absolutePath
+        override val usesFile: Boolean get() = true
+        override fun length(): Long = file.length()
+        override fun readBytes(): ByteArray? = runCatching { file.readBytes() }.getOrNull()
+        override fun replaceBytes(bytes: ByteArray): LyricFileError? = replaceFileBytes(file, bytes)
+        override fun delete(): Boolean = runCatching { file.delete() }.getOrDefault(false)
+        override fun renameTo(newName: String): Boolean =
+            runCatching { file.renameTo(File(file.parentFile, newName)) }.getOrDefault(false)
+    }
+
+    private class DocLrcSource(private val context: Context, private var doc: MediaDoc) : LrcSource {
+        override val name: String get() = doc.name
+        override val key: String get() = doc.uri.toString()
+        override val usesFile: Boolean get() = false
+        override fun length(): Long = MediaDirAccess.length(context, doc)
+        override fun readBytes(): ByteArray? = MediaDirAccess.readBytes(context, doc)
+        override fun replaceBytes(bytes: ByteArray): LyricFileError? =
+            if (MediaDirAccess.writeBytes(context, doc, bytes)) null else LyricFileError.IO
+
+        override fun delete(): Boolean = MediaDirAccess.delete(context, doc)
+        override fun renameTo(newName: String): Boolean {
+            val renamed = MediaDirAccess.rename(context, doc, newName) ?: return false
+            doc = renamed
+            return true
+        }
+    }
+
+    /** 找到这首歌的 .lrc：能直接读文件就用文件，否则到已授权的媒体目录里找。 */
+    fun sourceFor(context: Context, song: Song): LrcSource? {
+        if (MediaDirAccess.filePathAccess(context)) {
+            val file = lrcFileFor(song)
+            if (file != null && file.canRead()) return FileLrcSource(file)
+        }
+        val doc = MediaDirAccess.findLrc(context, song.path) ?: return null
+        return DocLrcSource(context.applicationContext, doc)
+    }
 
     /** 常见 .lrc 后缀写法，逐个探测以兼容大小写不一致的文件名。 */
     private val LRC_EXTENSIONS = listOf("lrc", "LRC", "Lrc")
@@ -105,15 +170,6 @@ object Lyrics {
         return dir.listFiles()?.firstOrNull { it.isFile && it.name.equals(target, true) }
     }
 
-    /** 扫描阶段用的低成本判断：只探测常见后缀大小写，不列目录。 */
-    fun hasLrc(path: String): Boolean {
-        if (path.isEmpty()) return false
-        val audio = File(path)
-        val dir = audio.parentFile ?: return false
-        val base = audio.name.substringBeforeLast('.', audio.name)
-        return LRC_EXTENSIONS.any { File(dir, "$base.$it").isFile }
-    }
-
     /**
      * 读取并解析歌词：优先同名 .lrc 文件，其次读音频内嵌歌词
      * （ID3 USLT、FLAC/OGG LYRICS、M4A ©lyr、APE Lyrics）。
@@ -121,9 +177,9 @@ object Lyrics {
      * 内嵌歌词若没有时间轴，按固定行距铺开展示。
      */
     fun load(context: Context, song: Song, includeEmbedded: Boolean = true): LyricData {
-        val file = lrcFileFor(song)
-        if (file != null && file.length() <= MAX_LRC_BYTES) {
-            val bytes = runCatching { file.readBytes() }.getOrNull()
+        val source = sourceFor(context, song)
+        if (source != null && source.length() <= MAX_LRC_BYTES) {
+            val bytes = source.readBytes()
             if (bytes != null && bytes.isNotEmpty()) {
                 val parsed = parse(decode(bytes))
                 if (parsed.lines.isNotEmpty()) return parsed
@@ -229,9 +285,13 @@ object Lyrics {
      * 全程在字节层面拼接，只改标签本身，其余字节（含 BOM 与原编码）原样保留。
      * 成功返回 null，失败返回错误类型（文案由调用方映射）。
      */
-    fun writeOffset(file: File, offsetMs: Long): LyricFileError? {
-        if (file.length() > MAX_LRC_BYTES) return LyricFileError.IO
-        val original = runCatching { file.readBytes() }.getOrNull() ?: return LyricFileError.READ
+    /** 直接以文件方式写入 offset；[source] 版本支持已授权媒体目录里的 .lrc。 */
+    fun writeOffset(file: File, offsetMs: Long): LyricFileError? =
+        writeOffset(FileLrcSource(file), offsetMs)
+
+    fun writeOffset(source: LrcSource, offsetMs: Long): LyricFileError? {
+        if (source.length() > MAX_LRC_BYTES) return LyricFileError.IO
+        val original = source.readBytes() ?: return LyricFileError.READ
         if (original.isEmpty()) return LyricFileError.EMPTY
         val encoding = LrcEncoding.detect(original)
         val body = original.copyOfRange(encoding.bomSize, original.size)
@@ -250,9 +310,9 @@ object Lyrics {
             val newline = encoding.encode(if (text.contains("\r\n")) "\r\n" else "\n")
             encoding.encode(tag) + newline + body
         }
-        val error = replaceBytes(file, encoding.bom + updatedBody)
+        val error = source.replaceBytes(encoding.bom + updatedBody)
         if (error != null) return error
-        val written = runCatching { file.readBytes() }.getOrNull() ?: return LyricFileError.READ
+        val written = source.readBytes() ?: return LyricFileError.READ
         val writtenText = LrcEncoding.detect(written).let { it.decode(written.copyOfRange(it.bomSize, written.size)) }
         return if (OFFSET_TAG.find(writtenText)?.groupValues?.get(1)?.toLongOrNull() == offsetMs) {
             null
@@ -265,9 +325,11 @@ object Lyrics {
      * 移除 .lrc 里由本 App 写入的 offset 标签，让该曲回到全局偏移。
      * 标签独占一行时整行删除，与歌词共处一行时只删标签本身；其余字节保持不变。
      */
-    fun clearOffset(file: File): LyricFileError? {
-        if (file.length() > MAX_LRC_BYTES) return LyricFileError.IO
-        val original = runCatching { file.readBytes() }.getOrNull() ?: return LyricFileError.READ
+    fun clearOffset(file: File): LyricFileError? = clearOffset(FileLrcSource(file))
+
+    fun clearOffset(source: LrcSource): LyricFileError? {
+        if (source.length() > MAX_LRC_BYTES) return LyricFileError.IO
+        val original = source.readBytes() ?: return LyricFileError.READ
         if (original.isEmpty()) return null
         val encoding = LrcEncoding.detect(original)
         val body = original.copyOfRange(encoding.bomSize, original.size)
@@ -289,9 +351,9 @@ object Lyrics {
         } else {
             body.copyOfRange(0, start) + body.copyOfRange(end, body.size)
         }
-        val error = replaceBytes(file, encoding.bom + updatedBody)
+        val error = source.replaceBytes(encoding.bom + updatedBody)
         if (error != null) return error
-        val written = runCatching { file.readBytes() }.getOrNull() ?: return LyricFileError.READ
+        val written = source.readBytes() ?: return LyricFileError.READ
         val writtenText = LrcEncoding.detect(written).let { it.decode(written.copyOfRange(it.bomSize, written.size)) }
         return if (OFFSET_TAG.containsMatchIn(writtenText)) LyricFileError.VERIFY else null
     }
@@ -300,9 +362,11 @@ object Lyrics {
      * 读取 .lrc 里现有的 offset 标签（毫秒，已夹到合法范围）；没有或读不到返回 null。
      * 用于「恢复默认」后把实际生效值回填到调整对话框，避免后续步进基于错误的值。
      */
-    fun readOffset(file: File): Long? {
-        if (file.length() > MAX_LRC_BYTES) return null
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+    fun readOffset(file: File): Long? = readOffset(FileLrcSource(file))
+
+    fun readOffset(source: LrcSource): Long? {
+        if (source.length() > MAX_LRC_BYTES) return null
+        val bytes = source.readBytes() ?: return null
         if (bytes.isEmpty()) return null
         val encoding = LrcEncoding.detect(bytes)
         val text = encoding.decode(bytes.copyOfRange(encoding.bomSize, bytes.size))
@@ -311,10 +375,10 @@ object Lyrics {
     }
 
     /**
-     * 原文件留一份 .smpbak，临时文件写成功后再原子替换；失败回滚并返回错误类型。
+     * 原文件留一份 .smpbak，临时文件写成功并落盘后再原子替换；失败回滚并返回错误类型。
      * 与标签写入（TagWriter）保持同一套备份与替换方式。
      */
-    private fun replaceBytes(file: File, updated: ByteArray): LyricFileError? {
+    private fun replaceFileBytes(file: File, updated: ByteArray): LyricFileError? {
         val dir = file.parentFile ?: return LyricFileError.IO
         val temp = File(dir, file.name + ".smptmp")
         val backup = File(dir, file.name + ".smpbak")
@@ -322,6 +386,10 @@ object Lyrics {
             backup.delete()
             temp.delete()
             temp.writeBytes(updated)
+            if (!FileSync.sync(temp)) {
+                temp.delete()
+                return LyricFileError.IO
+            }
             if (!file.renameTo(backup)) {
                 temp.delete()
                 return LyricFileError.BACKUP
@@ -331,7 +399,16 @@ object Lyrics {
                 temp.delete()
                 return LyricFileError.REPLACE
             }
+            // rename 也要落盘：目录项没同步就掉电，重启后可能还指向旧歌词
+            if (!FileSync.syncDirectory(dir)) {
+                file.renameTo(temp)
+                backup.renameTo(file)
+                temp.delete()
+                FileSync.syncDirectory(dir)
+                return LyricFileError.REPLACE
+            }
             backup.delete()
+            FileSync.syncDirectory(dir)
             null
         } catch (error: Exception) {
             temp.delete()

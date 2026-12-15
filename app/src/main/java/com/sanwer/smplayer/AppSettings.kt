@@ -3,6 +3,7 @@ package com.sanwer.smplayer
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -134,11 +135,15 @@ object AppSettings {
     private const val KEY_REPEAT = "repeat_mode"
     private const val KEY_LYRICS_ENABLED = "lyrics_enabled"
     private const val KEY_RENAME_TEMPLATE = "rename_template"
+    private const val KEY_MEDIA_DIR_TREE = "media_dir_tree_uri"
     private const val KEY_PLAYBACK_LOG = "playback_log"
     private const val KEY_SLEEP_MINUTES = "sleep_minutes"
     private const val KEY_SLEEP_ACTION = "sleep_action"
     private const val KEY_SLEEP_FINISH_TRACK = "sleep_finish_track"
     private const val KEY_PERMISSION_INTRO = "permission_intro_shown"
+    private const val KEY_PRIVACY_ACCEPTED = "privacy_accepted"
+    private const val KEY_PRIVACY_VERSION = "privacy_accepted_version"
+    private const val KEY_NOTIFICATION_PROMPT_TIME = "notification_prompt_time"
     private const val KEY_ACCENT = "accent_mode"
     private const val KEY_LYRIC_TEXT_SIZE = "lyric_text_size_sp"
     private const val KEY_LYRIC_OFFSET = "lyric_offset_ms"
@@ -159,6 +164,12 @@ object AppSettings {
 
     /** 默认最小时长：30 秒，用于过滤铃声、录音与提示音。 */
     const val DEFAULT_MIN_DURATION_SECONDS = 30
+
+    /**
+     * 隐私政策版本：正文有实质变化时递增。
+     * 已同意旧版本的用户会因版本不足而再次看到首启隐私弹窗。
+     */
+    const val PRIVACY_POLICY_VERSION = 1
 
     /**
      * 单曲歌词偏移的上限（毫秒），防止长按调整越走越远。
@@ -253,6 +264,20 @@ object AppSettings {
     }
 
     // ---------------- 扫描过滤 ----------------
+
+    /**
+     * 用户授权的「媒体目录」树 URI（SAF）。
+     * Android 11 起无法再用文件路径读取共享目录里的非媒体文件，
+     * 同名 .lrc 歌词改为在这个已授权目录里查找与读写。
+     */
+    fun mediaDirTree(context: Context): Uri? =
+        prefs(context).getString(KEY_MEDIA_DIR_TREE, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
+
+    fun setMediaDirTree(context: Context, uri: Uri?) {
+        prefs(context).edit().apply {
+            if (uri == null) remove(KEY_MEDIA_DIR_TREE) else putString(KEY_MEDIA_DIR_TREE, uri.toString())
+        }.apply()
+    }
 
     fun minDurationSeconds(context: Context): Int =
         prefs(context).getInt(KEY_MIN_DURATION, DEFAULT_MIN_DURATION_SECONDS)
@@ -469,5 +494,44 @@ object AppSettings {
 
     fun setPermissionIntroShown(context: Context, shown: Boolean) {
         prefs(context).edit().putBoolean(KEY_PERMISSION_INTRO, shown).apply()
+    }
+
+    // ---------------- 隐私同意 ----------------
+
+    /** 是否已同意当前版本的隐私政策；版本提高后旧同意不再算数。 */
+    fun privacyAccepted(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PRIVACY_ACCEPTED, false) &&
+            prefs(context).getInt(KEY_PRIVACY_VERSION, 0) >= PRIVACY_POLICY_VERSION
+
+    /** 记录同意结果与政策版本，之后启动不再重复弹窗。 */
+    fun setPrivacyAccepted(context: Context) {
+        prefs(context).edit()
+            .putBoolean(KEY_PRIVACY_ACCEPTED, true)
+            .putInt(KEY_PRIVACY_VERSION, PRIVACY_POLICY_VERSION)
+            .apply()
+    }
+
+    /** 撤回同意：清除同意结果与版本，下次启动会重新弹窗。 */
+    fun clearPrivacyAccepted(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_PRIVACY_ACCEPTED)
+            .remove(KEY_PRIVACY_VERSION)
+            .apply()
+    }
+
+    // ---------------- 通知权限提示 ----------------
+
+    /** 通知权限提示的最小间隔：48 小时内只提示一次。 */
+    const val NOTIFICATION_PROMPT_INTERVAL_MS = 48L * 60 * 60 * 1000
+
+    /** 距上次提示已超过 48 小时（或从未提示过）时才允许再次提示。 */
+    fun notificationPromptAllowed(context: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val last = prefs(context).getLong(KEY_NOTIFICATION_PROMPT_TIME, 0L)
+        return last <= 0L || now - last >= NOTIFICATION_PROMPT_INTERVAL_MS
+    }
+
+    /** 记录本次提示时间，48 小时内不再重复。 */
+    fun markNotificationPrompt(context: Context, now: Long = System.currentTimeMillis()) {
+        prefs(context).edit().putLong(KEY_NOTIFICATION_PROMPT_TIME, now).apply()
     }
 }

@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
 import android.view.View
 import android.widget.TextView
@@ -32,6 +31,18 @@ class SettingsActivity : AppCompatActivity() {
             audioPermissionRequested = true
             updatePermissionStatus()
             if (granted) Toast.makeText(this, R.string.permission_already_granted, Toast.LENGTH_SHORT).show()
+        }
+
+    /** 媒体目录授权：歌词、重命名与写标签都经它访问共享目录里的文件。 */
+    private val mediaDirPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            if (MediaDirAccess.saveGrant(this, uri)) {
+                Toast.makeText(this, R.string.media_dir_granted, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, R.string.media_dir_grant_failed, Toast.LENGTH_LONG).show()
+            }
+            updatePermissionStatus()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,9 +138,18 @@ class SettingsActivity : AppCompatActivity() {
 
         // 权限中心：三项各自展示当前状态，点击去对应的系统页面
         binding.permissionAudioRow.setOnClickListener { onAudioPermissionClick() }
-        binding.permissionAllFilesRow.setOnClickListener { onAllFilesAccessClick() }
+        binding.permissionAllFilesRow.setOnClickListener { onMediaDirClick() }
         binding.permissionNotificationRow.setOnClickListener { openNotificationSettings() }
         updatePermissionStatus()
+
+        // 隐私：查看完整政策文本、撤回同意
+        binding.privacyPolicyRow.setOnClickListener {
+            startActivity(Intent(this, PrivacyActivity::class.java))
+        }
+        binding.withdrawPrivacyRow.setOnClickListener { confirmWithdrawPrivacy() }
+        binding.licenseRow.setOnClickListener {
+            startActivity(Intent(this, LicenseActivity::class.java))
+        }
 
         binding.clearPlaybackRow.setOnClickListener { confirmClearPlayback() }
         binding.clearArtworkCacheRow.setOnClickListener { clearArtworkCache() }
@@ -147,7 +167,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun updatePermissionStatus() {
         applyPermissionStatus(binding.permissionAudioStatus, hasAudioPermission())
-        applyPermissionStatus(binding.permissionAllFilesStatus, hasAllFilesAccess())
+        applyPermissionStatus(binding.permissionAllFilesStatus, hasMediaDir())
         applyPermissionStatus(binding.permissionNotificationStatus, hasNotificationPermission())
     }
 
@@ -188,31 +208,15 @@ class SettingsActivity : AppCompatActivity() {
         audioPermissionLauncher.launch(audioPermission())
     }
 
-    /** 所有文件访问：Android 11+ 是独立的开关页；更低版本用存储写权限判断。 */
-    private fun hasAllFilesAccess(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-        }
+    /** 媒体目录是否已授权：Android 11 起 .lrc 读取、重命名与写标签都依赖它。 */
+    private fun hasMediaDir(): Boolean = MediaDirAccess.isGranted(this)
 
-    private fun onAllFilesAccessClick() {
-        if (hasAllFilesAccess()) {
+    private fun onMediaDirClick() {
+        if (hasMediaDir()) {
             Toast.makeText(this, R.string.permission_already_granted, Toast.LENGTH_SHORT).show()
             return
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            openAppDetails()
-            return
-        }
-        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-            .setData(Uri.fromParts("package", packageName, null))
-        if (runCatching { startActivity(intent) }.isSuccess) return
-        runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
-            .onFailure { openAppDetails() }
+        mediaDirPicker.launch(null)
     }
 
     private fun hasNotificationPermission(): Boolean {
@@ -284,6 +288,29 @@ class SettingsActivity : AppCompatActivity() {
                 R.string.settings_lyric_notification_unavailable
             }
         )
+    }
+
+    // ---------------- 隐私 ----------------
+
+    /** 撤回同意后，主界面在下次回到前台时重建为未同意状态，不再扫描与恢复播放。 */
+    private fun confirmWithdrawPrivacy() {
+        if (!AppSettings.privacyAccepted(this)) {
+            Toast.makeText(this, R.string.settings_privacy_not_accepted, Toast.LENGTH_SHORT).show()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.settings_privacy_withdraw)
+            .setMessage(R.string.settings_privacy_withdraw_confirm)
+            .setPositiveButton(R.string.settings_privacy_withdraw_value) { _, _ ->
+                AppSettings.clearPrivacyAccepted(this)
+                Toast.makeText(
+                    this,
+                    R.string.settings_privacy_withdraw_done,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton(R.string.rename_cancel, null)
+            .show()
     }
 
     // ---------------- 存储 ----------------

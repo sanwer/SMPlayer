@@ -14,7 +14,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.sanwer.smplayer.databinding.ActivityAboutBinding
 
-/** 关于页：版本、技术信息、开源许可与版权；项目地址可跳转 GitHub。 */
+/** 关于页：版本、技术信息、开源许可与版权；项目地址可跳转 GitHub 公开仓库。 */
 class AboutActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,6 +29,28 @@ class AboutActivity : AppCompatActivity() {
         binding.versionText.text = getString(R.string.about_version, versionName)
 
         linkify(binding.projectLink, getString(R.string.about_value_project), PROJECT_URL)
+        setupFilingRow(binding)
+        setupContactRow(binding)
+        binding.aboutLicenseLink.setOnClickListener {
+            startActivity(Intent(this, LicenseActivity::class.java))
+        }
+    }
+
+    /** 备案号由资源配置：留空时整行隐藏，配置后点击跳转工信部备案系统。 */
+    private fun setupFilingRow(binding: ActivityAboutBinding) {
+        val filing = getString(R.string.about_filing_number).trim()
+        if (filing.isEmpty()) return
+        binding.filingRow.visibility = View.VISIBLE
+        binding.filingNumberText.text = filing
+        binding.filingRow.setOnClickListener { openUrl(FILING_URL) }
+    }
+
+    /** 联系邮箱按配置显示：未填写时整行不占位，不显示任何提示文字。 */
+    private fun setupContactRow(binding: ActivityAboutBinding) {
+        val email = getString(R.string.about_contact_email).trim()
+        if (email.isEmpty()) return
+        binding.emailText.text = email
+        binding.emailRow.visibility = View.VISIBLE
     }
 
     /**
@@ -68,5 +90,6 @@ class AboutActivity : AppCompatActivity() {
 
     private companion object {
         const val PROJECT_URL = "https://github.com/sanwer/SMPlayer"
+        const val FILING_URL = "https://beian.miit.gov.cn/"
     }
 }

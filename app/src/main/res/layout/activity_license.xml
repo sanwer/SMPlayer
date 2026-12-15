@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/licenseToolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="?attr/colorSurface"
+        app:navigationContentDescription="@string/about_back"
+        app:navigationIcon="?attr/homeAsUpIndicator"
+        app:title="@string/license_title" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="32dp">
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:layout_marginTop="4dp"
+                android:text="@string/license_intro" />
+
+            <TextView
+                style="@style/SMPlayerPolicyHeading"
+                android:text="@string/license_libvlc_heading" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:text="@string/license_libvlc_body" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:layout_marginTop="12dp"
+                android:text="@string/license_libvlc_source_label" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:autoLink="web"
+                android:text="@string/license_libvlc_source"
+                android:textColor="?attr/colorPrimary" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:layout_marginTop="12dp"
+                android:text="@string/license_libvlc_notice" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:layout_marginTop="12dp"
+                android:text="@string/license_libvlc_offer_label" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:autoLink="web"
+                android:text="@string/license_libvlc_offer"
+                android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:layout_marginTop="12dp"
+                android:text="@string/license_libvlc_replace" />
+
+            <TextView
+                style="@style/SMPlayerPolicyHeading"
+                android:text="@string/license_androidx_heading" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:text="@string/license_androidx_body" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:layout_marginTop="12dp"
+                android:text="@string/license_androidx_project_label" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:autoLink="web"
+                android:text="@string/license_androidx_project"
+                android:textColor="?attr/colorPrimary" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:autoLink="web"
+                android:text="@string/license_material_project"
+                android:textColor="?attr/colorPrimary" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:layout_marginTop="12dp"
+                android:text="@string/license_apache_label" />
+
+            <TextView
+                style="@style/SMPlayerPolicyBody"
+                android:text="@string/license_apache_full" />
+
+            <TextView
+                style="@style/SMPlayerPolicyHeading"
+                android:text="@string/license_notices_heading" />
+
+            <TextView
+                android:id="@+id/noticesText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                android:textColor="?attr/colorOnSurface"
+                android:textIsSelectable="true" />
+
+            <TextView
+                style="@style/SMPlayerPolicyHeading"
+                android:text="@string/license_lgpl_heading" />
+
+            <TextView
+                android:id="@+id/lgplText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                android:textColor="?attr/colorOnSurface"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

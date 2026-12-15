@@ -43,6 +43,7 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /** 顺序播放 / 随机播放。 */
 enum class ShuffleMode(val labelRes: Int, val iconRes: Int) {
@@ -95,6 +96,10 @@ class PlaybackService : Service() {
     private var repeatMode = RepeatMode.LIST_LOOP
     private var hasMedia = false
     private var foregroundStarted = false
+    /** 本轮播放是否已就前台启动失败提示过界面，避免连续调用重复暂停。 */
+    private var foregroundFailureReported = false
+    /** 通知权限缺失的提示只发一次，避免每次进前台都弹。 */
+    private var notificationBlockedWarned = false
     private var released = false
     private var pendingSeekMs = 0L
     private var resumeOnFocusGain = false
@@ -145,6 +150,10 @@ class PlaybackService : Service() {
     /** 内嵌封面：曲目变化时异步读取，读完刷新媒体会话与通知。 */
     private var artworkKey: String? = null
     private var artworkBitmap: Bitmap? = null
+    /** 上一次写进媒体会话的封面引用：只有它变化时才需要重新写入位图。 */
+    private var lastMetadataArtwork: Bitmap? = null
+    /** 上一次写进媒体会话的元数据：歌词换行时在它上面只改文本键。 */
+    private var lastMetadata: MediaMetadataCompat? = null
     /** 通知已展示的进度百分比（0..100）；-1 表示当前没有进度条。 */
     private var lastNotifiedProgress = -1
 
@@ -1121,14 +1130,15 @@ class PlaybackService : Service() {
         runCatching {
             bgExecutor.execute {
                 val songKey = song.lyricOffsetKey
-                val file = Lyrics.lrcFileFor(song)
+                // .lrc 可能是文件路径（Android 10 及以下）也可能是用户授权媒体目录里的文档
+                val source = Lyrics.sourceFor(this, song)
                 var failure: LyricFileError? = null
                 var storedInFile = false
-                if (file != null && file.isFile) {
+                if (source != null) {
                     failure = if (target == null) {
-                        Lyrics.clearOffset(file)
+                        Lyrics.clearOffset(source)
                     } else {
-                        Lyrics.writeOffset(file, target)
+                        Lyrics.writeOffset(source, target)
                     }
                     storedInFile = failure == null
                 }
@@ -1151,7 +1161,7 @@ class PlaybackService : Service() {
                 val result = LyricOffsetResult(
                     // 恢复默认时回填实际生效的偏移（文件里的标签优先，其次全局），
                     // 否则对话框显示 0 而歌词却按全局偏移移动，后续「提前/延后」会基于错误基准
-                    offsetMs = target ?: file?.let { Lyrics.readOffset(it) }
+                    offsetMs = target ?: source?.let { Lyrics.readOffset(it) }
                         ?: AppSettings.lyricOffsetMs(this),
                     storedInFile = storedInFile,
                     reset = target == null,
@@ -1532,18 +1542,31 @@ class PlaybackService : Service() {
         val songKey = song?.stableKey
         requestArtwork(song)
         val title = song?.let { displayTitle(it) }
+        // 封面只在引用变化（换歌、读到/清掉封面）时才需要重新写一遍
+        val artworkChanged = artworkBitmap !== lastMetadataArtwork
 
-        // 只在曲目、时长或主标题（歌词行）变化时写元数据，
+        // 只在曲目、时长、封面或主标题（歌词行）变化时写元数据，
         // 避免每秒重复 setMetadata 触发系统媒体卡片重建。
         if (songKey != lastMetadataSongKey ||
             duration != lastMetadataDuration ||
-            title != lastMetadataTitle
+            title != lastMetadataTitle ||
+            artworkChanged
         ) {
+            // 同一首歌里只有歌词换行时，在上一份元数据副本上改文本键，
+            // 不再把封面位图重新塞进新 metadata：大图跨进程传输是逐行刷新的主要开销。
+            val textOnly = !artworkChanged && song != null &&
+                songKey == lastMetadataSongKey && duration == lastMetadataDuration
             lastMetadataSongKey = songKey
             lastMetadataDuration = duration
             lastMetadataTitle = title
+            lastMetadataArtwork = artworkBitmap
 
-            val builder = MediaMetadataCompat.Builder()
+            val existing = if (textOnly) lastMetadata else null
+            val builder = if (existing != null) {
+                MediaMetadataCompat.Builder(existing)
+            } else {
+                MediaMetadataCompat.Builder()
+            }
             if (song != null) {
                 val subtitle = displaySubtitle(song)
                 builder
@@ -1555,12 +1578,15 @@ class PlaybackService : Service() {
                     .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
                     .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, song.album)
                     .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
-                artworkBitmap?.let { art ->
-                    builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art)
-                    builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, art)
+                // 只写 ALBUM_ART：系统媒体卡片与锁屏读的就是这个键，
+                // 再写一份 ART 只是让同一张位图跨进程多传一遍。
+                if (existing == null) {
+                    artworkBitmap?.let { builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it) }
                 }
             }
-            session.setMetadata(builder.build())
+            val built = builder.build()
+            lastMetadata = built
+            session.setMetadata(built)
             updateNotification()
         }
 
@@ -1700,10 +1726,15 @@ class PlaybackService : Service() {
      * 进入前台。每次收到启动命令都重新调用 startForeground：
      * Android 8+ 要求 startForegroundService 后 5 秒内必须 startForeground，
      * 重复调用是幂等的，同时能刷新通知（MIUI 上避免后台被杀）。
+     *
+     * 失败不能吞掉：服务若以为自己在前台、实际没进前台，会被系统直接回收，
+     * 表现为「放着放着突然没声、通知也消失」。所以失败一律记录并反馈界面，
+     * 同时暂停播放，不留下一个「以为在前台其实不是」的服务。
      */
     private fun startForegroundSafely() {
         if (released) return
-        runCatching {
+        val notificationBlocked = !canPostNotifications()
+        try {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
@@ -1715,8 +1746,81 @@ class PlaybackService : Service() {
                 }
             )
             foregroundStarted = true
+            foregroundFailureReported = false
             lastNotifiedProgress = notificationProgress()
+            if (notificationBlocked && !notificationBlockedWarned) {
+                notificationBlockedWarned = true
+                Log.w(TAG, "startForeground: notification permission missing, notification hidden")
+                listener?.onPlaybackError(getString(R.string.foreground_notification_hidden))
+            }
+        } catch (error: Exception) {
+            // 已经进入前台时刷新通知失败：原来的前台通知仍然有效，
+            // 不改变状态也不打断播放，只留日志。
+            if (foregroundStarted) {
+                Log.w(TAG, "startForeground refresh failed: error=${error.javaClass.simpleName}", error)
+                return
+            }
+            foregroundStarted = false
+            val reasonRes = describeForegroundFailure(error)
+            Log.e(
+                TAG,
+                "startForeground failed: reason=${getString(reasonRes)} " +
+                    "error=${error.javaClass.simpleName}(${error.message}) " +
+                    "type=mediaPlayback sdk=${Build.VERSION.SDK_INT} " +
+                    "notificationPermission=${if (notificationBlocked) "missing" else "granted"}",
+                error
+            )
+            // 同一轮播放只处理一次：避免 onStartCommand 与 play() 连续调用时重复暂停/提示
+            if (foregroundFailureReported) return
+            foregroundFailureReported = true
+            listener?.onPlaybackError(getString(reasonRes))
+            // 放到调用方之后执行：play()/startCurrent() 里还有收尾动作，
+            // 先把它们走完再暂停，避免看门狗、节拍器被重新排上
+            mainHandler.post { pauseAfterForegroundFailure() }
         }
+    }
+
+    /** 通知权限是否允许展示播放通知；Android 13 以下默认允许。 */
+    private fun canPostNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * 前台启动失败的常见原因：
+     * 缺少前台服务权限（SecurityException）、服务类型不被接受
+     * （Missing/InvalidForegroundServiceType）、后台启动限制
+     * （ForegroundServiceStartNotAllowedException，省电策略或后台限制触发）。
+     * 这些异常类只在较新系统上存在，这里按类名判断，避免低版本加载失败。
+     */
+    private fun describeForegroundFailure(error: Exception): Int {
+        val name = error.javaClass.simpleName
+        return when {
+            error is SecurityException -> R.string.foreground_failed_permission_denied
+            name == "ForegroundServiceStartNotAllowedException" ->
+                R.string.foreground_failed_background_restricted
+            name == "MissingForegroundServiceTypeException" ||
+                name == "InvalidForegroundServiceTypeException" -> R.string.foreground_failed_type_mismatch
+            else -> R.string.foreground_failed_unknown
+        }
+    }
+
+    /**
+     * 前台状态已丢失：暂停播放而不是继续偷偷放音。
+     * 暂停会顺带保存进度并撤掉节拍器/唤醒锁，界面仍可从暂停处恢复；
+     * 用户再次点播放时会重新尝试进入前台。
+     */
+    private fun pauseAfterForegroundFailure() {
+        if (released) return
+        if (currentSong == null) {
+            // 没有可播放内容：不在后台留一个非前台的空服务实例
+            stopSelf()
+            return
+        }
+        pause()
     }
 
     private fun updateNotification() {
@@ -1728,14 +1832,7 @@ class PlaybackService : Service() {
             return
         }
         if (!foregroundStarted) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!canPostNotifications()) return
         runCatching {
             NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification())
         }
@@ -1758,22 +1855,45 @@ class PlaybackService : Service() {
                 mainHandler.post {
                     if (released || artworkKey != key) return@post
                     artworkBitmap = bitmap
-                    lastMetadataSongKey = null
+                    // 封面引用变化会触发一次完整元数据写入，无需再清空曲目缓存
                     updateSessionState()
                 }
             }
         }
     }
 
-    /** 封面按最长边约 720px 采样解码，避免大图占用内存。 */
+    /**
+     * 封面解码：最长边压到 [ARTWORK_MAX_PX] 以内，无透明通道时用 RGB_565。
+     * 320px RGB_565 约 200KB，而原来 720px ARGB_8888 约 2MB；
+     * 这张图要同时进媒体元数据与通知 largeIcon，都会跨进程传一遍，体积必须压住。
+     */
     private fun decodeArtwork(bytes: ByteArray): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
-        while (bounds.outWidth / sample > 720 || bounds.outHeight / sample > 720) sample *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull()
+        // 解码器只认 2 的幂的采样率，先取最接近目标且不把图缩到目标以下的档位
+        while (longest / (sample * 2) >= ARTWORK_MAX_PX) sample *= 2
+        val hasAlpha = bounds.outMimeType == "image/png" || bounds.outMimeType == "image/webp"
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = if (hasAlpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+        }
+        val decoded = runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }.getOrNull() ?: return null
+        val decodedLongest = maxOf(decoded.width, decoded.height)
+        if (decodedLongest <= ARTWORK_MAX_PX) return decoded
+        // 降采样后仍超出上限（如 1000px 只降到 500px）：再等比缩到目标尺寸
+        val scale = ARTWORK_MAX_PX.toFloat() / decodedLongest
+        val width = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+        val scaled = runCatching {
+            Bitmap.createScaledBitmap(decoded, width, height, true)
+        }.getOrNull() ?: return decoded
+        if (scaled !== decoded) decoded.recycle()
+        return scaled
     }
 
     private fun buildNotification(): Notification {
@@ -1784,6 +1904,7 @@ class PlaybackService : Service() {
             .setContentTitle(song?.let { displayTitle(it) } ?: getString(R.string.not_playing))
             .setContentText(song?.let { displaySubtitle(it) }.orEmpty())
             .setContentIntent(openAppIntent())
+            // 复用缓存的位图引用，不重新解码/缩放；系统更新通知时不会复制像素
             .setLargeIcon(artworkBitmap)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
@@ -1877,6 +1998,8 @@ class PlaybackService : Service() {
         private const val LYRIC_TICK_MS = 200L
         /** 通知栏歌词两次写入媒体卡片的最短间隔，防止短句连发时刷爆系统通知。 */
         private const val LYRIC_MIN_WRITE_MS = 300L
+        /** 封面缩略图最长边（像素）：通知与锁屏都不需要更大的图。 */
+        private const val ARTWORK_MAX_PX = 320
         /** duck 时压低到的音量百分比（相对用户原音量）。 */
         private const val DUCK_VOLUME_PERCENT = 20
         /** 连续播放失败达到该次数就停止播放。 */

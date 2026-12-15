@@ -12,6 +12,7 @@ import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.util.AttributeSet
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
@@ -72,6 +73,12 @@ class LyricsView @JvmOverloads constructor(
     /** 是否已经排队一次重新测量，避免同一帧内重复请求。 */
     private var relayoutPosted = false
 
+    init {
+        // 歌词全靠 Canvas 绘制，没有子 View，默认不会被 TalkBack 当作可读节点；
+        // 这里显式声明可访问，具体文本在 onInitializeAccessibilityNodeInfo 里给出。
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
     private val scrollFrame = object : Runnable {
         override fun run() {
             val diff = targetScrollY - scrollY
@@ -125,6 +132,23 @@ class LyricsView @JvmOverloads constructor(
         targetScrollY = 0f
         stopScroll()
         invalidate()
+    }
+
+    /**
+     * TalkBack 支持：把最近一句已唱的歌词作为节点描述暴露出去。
+     * 空白句（间奏）向前找最近一句非空文本，避免读出「暂无歌词」。
+     */
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val text = lines.asSequence()
+            .take((currentIndex + 1).coerceAtLeast(0))
+            .lastOrNull { it.text.isNotBlank() }
+            ?.text
+        info.contentDescription = if (text != null) {
+            context.getString(R.string.lyrics_accessibility_current, text)
+        } else {
+            context.getString(R.string.lyrics_accessibility_empty)
+        }
     }
 
     /**

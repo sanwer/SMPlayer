@@ -169,29 +169,31 @@ class SongAdapter(
         }
 
         /**
-         * 歌词标记：
-         * - 「词」表示播放时确实能拿到歌词：有同名 .lrc，或有内嵌歌词且读取开关打开；
-         * - 「嵌」只表示文件里带着内嵌歌词，与开关无关；开关关闭时淡化并改写无障碍文案，
-         *   避免让人误以为当前会显示歌词。
+         * 歌词标记：「词」= 有同名 .lrc；「嵌」= 没有 .lrc 但文件里有内嵌歌词且读取开关打开；
+         * 两者共用一个固定尺寸槽位，因此同一行只可能出现一个标记，位置不随标题宽度变化。
+         * 判定与播放页一致（[Lyrics.load] 同样优先 .lrc）。
          */
         fun bindLyrics(song: Song) {
             val themed = binding.root.context
             val badgeColor = ThemeColors.soft(themed)
-            val usable = song.hasUsableLyrics(embeddedLyricsEnabled)
-            binding.lyricBadge.visibility = if (usable) View.VISIBLE else View.GONE
-            binding.lyricBadge.setTextColor(badgeColor)
-
-            binding.embeddedBadge.visibility =
-                if (song.hasEmbeddedLyrics) View.VISIBLE else View.GONE
-            binding.embeddedBadge.setTextColor(badgeColor)
-            binding.embeddedBadge.alpha = if (embeddedLyricsEnabled) 1f else 0.65f
-            binding.embeddedBadge.contentDescription = themed.getString(
-                if (embeddedLyricsEnabled) {
-                    R.string.lyrics_available_embedded
-                } else {
-                    R.string.lyrics_available_embedded_disabled
+            when (song.lyricSourceKind(embeddedLyricsEnabled)) {
+                LyricSourceKind.EXTERNAL -> {
+                    binding.lyricBadge.visibility = View.VISIBLE
+                    binding.embeddedBadge.visibility = View.GONE
                 }
-            )
+
+                LyricSourceKind.EMBEDDED -> {
+                    binding.lyricBadge.visibility = View.GONE
+                    binding.embeddedBadge.visibility = View.VISIBLE
+                }
+
+                LyricSourceKind.NONE -> {
+                    binding.lyricBadge.visibility = View.GONE
+                    binding.embeddedBadge.visibility = View.GONE
+                }
+            }
+            binding.lyricBadge.setTextColor(badgeColor)
+            binding.embeddedBadge.setTextColor(badgeColor)
         }
 
         /** 有内嵌封面就显示封面；没有则显示"淡色底 + 音符"的占位样式。 */

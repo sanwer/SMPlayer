@@ -54,15 +54,57 @@
         android:layout_weight="1"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/title"
+        <!-- 标题行：标题占满剩余宽度，「词/嵌」标记紧跟其后的固定槽位，
+             位置只取决于槽位本身，不随标题长短或标记内容变化。 -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-            android:textColor="@color/song_title" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                android:textColor="@color/song_title" />
+
+            <!-- 歌词来源标记位：「词」= 同名 .lrc，「嵌」= 仅内嵌歌词，二者共用一个槽位。 -->
+            <FrameLayout
+                android:id="@+id/lyricSlot"
+                android:layout_width="18dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="6dp">
+
+                <TextView
+                    android:id="@+id/lyricBadge"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/lyrics_available"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="@string/lyrics_badge"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/embeddedBadge"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/lyrics_available_embedded"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="@string/lyrics_badge_embedded"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
 
         <TextView
             android:id="@+id/artist"
@@ -75,33 +117,6 @@
             android:textAppearance="@style/TextAppearance.Material3.BodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/lyricBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:contentDescription="@string/lyrics_available"
-        android:gravity="center"
-        android:includeFontPadding="false"
-        android:text="@string/lyrics_badge"
-        android:textColor="?attr/colorPrimary"
-        android:textSize="11sp"
-        android:visibility="gone" />
-
-    <!-- 内嵌歌词标记：只表示文件里带着内嵌歌词，与「读取内嵌歌词」开关无关。 -->
-    <TextView
-        android:id="@+id/embeddedBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:contentDescription="@string/lyrics_available_embedded"
-        android:gravity="center"
-        android:includeFontPadding="false"
-        android:text="@string/lyrics_badge_embedded"
-        android:textColor="?attr/colorPrimary"
-        android:textSize="11sp"
-        android:visibility="gone" />
 
     <TextView
         android:id="@+id/duration"

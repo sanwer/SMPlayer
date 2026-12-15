@@ -62,6 +62,20 @@
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
+    <!-- 隐私政策页：分区标题与正文段落 -->
+    <style name="SMPlayerPolicyHeading" parent="SMPlayerAboutSection">
+        <item name="android:layout_marginTop">24dp</item>
+    </style>
+
+    <style name="SMPlayerPolicyBody">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.Material3.BodyMedium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
     <!-- 设置页：可点击的整行配置项 -->
     <style name="SMPlayerSettingRow">
         <item name="android:layout_width">match_parent</item>

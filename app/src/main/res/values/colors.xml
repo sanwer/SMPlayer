@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="accent">#6750A4</color>
-    <!-- 主色淡化版：歌词关闭态图标、列表“词”标识等次要标记 -->
-    <color name="accent_soft">#666750A4</color>
     <!-- 主色淡色底：列表封面占位块与顶部搜索框共用 -->
     <color name="accent_surface">#EDE6F2</color>
     <color name="song_title">#1C1B1F</color>

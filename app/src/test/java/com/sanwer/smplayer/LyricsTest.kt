@@ -2,6 +2,7 @@ package com.sanwer.smplayer
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,6 +147,30 @@ class LyricsTest {
         assertEquals(Lyrics.MAX_OFFSET_MS, Lyrics.readOffset(file))
         file.writeBytes("[00:01.00]一句\n".toByteArray(Charsets.UTF_8))
         assertNull(Lyrics.readOffset(file))
+    }
+
+    @Test
+    fun writeOffsetSyncFailureKeepsOriginalFile() {
+        val file = tempFile()
+        val original = "[ti:测试]\n[00:01.00]第一句\n"
+        file.writeBytes(original.toByteArray(Charsets.UTF_8))
+
+        FileSync.syncFile = { throw java.io.IOException("simulated fsync failure") }
+        try {
+            assertEquals(LyricFileError.IO, Lyrics.writeOffset(file, 500))
+            assertArrayEquals(
+                "落盘失败时歌词文件必须保持原样",
+                original.toByteArray(Charsets.UTF_8),
+                file.readBytes()
+            )
+            assertFalse(
+                "失败后不能留下临时文件",
+                File(file.parentFile, file.name + ".smptmp").exists()
+            )
+        } finally {
+            FileSync.reset()
+            file.delete()
+        }
     }
 
     private fun tempFile(): File =

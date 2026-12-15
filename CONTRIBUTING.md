@@ -13,13 +13,15 @@
 - 一律使用系统环境变量，**不要创建 `local.properties`**：
   - `ANDROID_HOME` / `ANDROID_SDK_ROOT`：Android SDK 根目录
   - `JAVA_HOME`：JDK 17
-- 工程使用 Gradle 8.7 + AGP 8.x，构建示例（路径按本机实际替换）：
+- 工程使用 Gradle 8.7 + AGP 8.x，一律用仓库内的 wrapper（`gradlew` / `gradlew.bat`，
+  版本与校验和由 `gradle/wrapper/gradle-wrapper.properties` 固定），不依赖本机安装的 Gradle。
+  构建示例（尖括号处按本机实际替换，不要把本机绝对路径写进仓库）：
 
 ```powershell
-$env:ANDROID_HOME='D:\Program\BuildEnv\android-sdk'
-$env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
-$env:JAVA_HOME='D:\Program\BuildEnv\jdk\jdk-17.0.12+7'
-& 'D:\Program\BuildEnv\gradle\gradle-8.7\bin\gradle.bat' :app:assembleDebug --console=plain
+$env:ANDROID_HOME = '<Android SDK 根目录>'
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:JAVA_HOME = '<JDK 17 根目录>'
+./gradlew.bat :app:assembleDebug --console=plain
 ```
 
 - 默认 shell 不继承环境变量时，在命令进程内注入；依赖拉取慢可加本地镜像 init 脚本（`-I <init.gradle>`），脚本本身不入库。
@@ -27,10 +29,19 @@ $env:JAVA_HOME='D:\Program\BuildEnv\jdk\jdk-17.0.12+7'
 
 ### 2.1 签名配置
 
-- 发布证书固定在仓库内 `keystore/smplayer-release.jks`（PKCS12，RSA 2048，有效期 10000 天至 2054-04-30，别名 `smplayer`，DN `CN=Sanwer, OU=SMPlayer, O=Sanwer, L=Beijing, ST=Beijing, C=CN`）；SHA-256 指纹 `AB:40:19:05:22:60:2A:A0:0C:30:69:24:98:D6:47:98:70:65:41:ED:61:C2:8D:A5:52:BF:F8:09:F6:4F:45:D5`。
-- 密码与别名写在仓库内 `gradle.properties`（`RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`），由 `app/build.gradle.kts` 的 `signingConfigs.release` 读取；仓库私有，故密钥与密码随代码提交，克隆后无需额外配置即可签名。
-- **debug 与 release 共用这一套证书**：`buildTypes.debug` 与 `buildTypes.release` 都指向 `signingConfigs.release`，保证跨设备、跨账号构建出的包签名一致，`adb install -r` 行为统一。
-- `keystore/` 不得加入 `.gitignore`，也不要用 `~/.android/debug.keystore` 顶替发布签名；证书一旦更换，已装设备只能卸载重装（数据会清空）。
+- 公开仓库内不保存任何证书与口令。需要签名包时，在本机仓库根目录新建 `keystore.properties`（已被 `.gitignore` 忽略，**不要提交**）：
+
+```properties
+RELEASE_STORE_FILE=C:/Users/<用户名>/keys/smplayer-release.jks
+RELEASE_STORE_PASSWORD=<store 口令>
+RELEASE_KEY_ALIAS=smplayer
+RELEASE_KEY_PASSWORD=<key 口令>
+```
+
+- 也可以同名环境变量注入，读取顺序为 `keystore.properties` > Gradle 属性 > 环境变量。
+- 四项齐全且 `RELEASE_STORE_FILE` 指向的证书存在时，`app/build.gradle.kts` 自动创建 `signingConfigs.release`；缺任一项则不启用签名，release 产出未签名 APK、debug 回退到默认调试签名。
+- 配好签名时 **debug 与 release 共用这套证书**：`buildTypes.debug` 与 `buildTypes.release` 都指向 `signingConfigs.release`，保证跨设备构建出的包签名一致，`adb install -r` 行为统一。
+- `keystore/`、`*.jks`、`*.keystore`、`keystore.properties` 均在 `.gitignore` 内；私钥与口令只放在本机或发布机的安全位置，发布证书一旦更换，已装设备只能卸载重装（数据会清空）。
 - 正式包签名校验：`apksigner verify --print-certs app/build/outputs/apk/release/SMPlayer-release.apk`。
 
 ## 3. 构建产物
@@ -74,6 +85,11 @@ $env:JAVA_HOME='D:\Program\BuildEnv\jdk\jdk-17.0.12+7'
 
 - 4 空格缩进；注释用中文，只解释不直观的逻辑（成因、边界、性能取舍），不给显而易见的代码加注释。
 - 不做与本次需求无关的重构、改名或全文件格式化，保持 diff 聚焦。
+
+### 5.5 依赖与许可
+
+- 新增或升级第三方依赖时同步更新 `THIRD-PARTY-NOTICES.txt`（仓库根目录）与 `app/src/main/res/raw/third_party_notices.txt`，两份内容必须完全一致；后者随 APK 分发，展示在应用「关于 → 开源许可」页。
+- libVLC 版本变化时同步更新源码标签、构建标识（APK 内 `libvlc.so` 的版本字符串）与 Maven 二进制 SHA-1，README 的开源要约与新版本保持一致。
 
 ## 6. 歌词约定
 

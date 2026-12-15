@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">音乐</string>
+    <string name="app_name">SMPlayer</string>
 
     <string name="action_jump_current">跳转到当前播放</string>
     <string name="action_sort">排序方式</string>
@@ -51,7 +51,7 @@
     <string name="action_about">关于</string>
     <string name="about_title">关于</string>
     <string name="about_back">返回</string>
-    <string name="about_subtitle">SMPlayer</string>
+    <string name="about_subtitle">本地音乐播放器</string>
     <string name="about_version">版本 %1$s</string>
     <string name="about_section_tech">技术信息</string>
     <string name="about_label_author">作者</string>
@@ -70,8 +70,74 @@
     <string name="about_license_libvlc">音频解码使用 libVLC（VideoLAN 项目），以 GNU LGPL v2.1 或更高版本授权，应用未修改其源码。</string>
     <string name="about_license_ui">界面基于 AndroidX 与 Material Components，以 Apache-2.0 授权。</string>
     <string name="about_privacy">不联网运行，音频文件与播放记录只保存在本机。</string>
+    <string name="about_label_filing">备案号</string>
+    <string name="about_label_email">邮箱</string>
+    <!-- 备案号与开发者联系方式都由资源配置：留空时关于页与隐私政策里整行隐藏，填入后正常显示 -->
+    <string name="about_filing_number" translatable="false"></string>
+    <string name="about_contact_email" translatable="false"></string>
+
+    <!-- 开源许可 -->
+    <string name="license_title">开源许可</string>
+    <string name="about_license_open">查看开源许可全文</string>
+    <string name="license_intro">本应用使用了以下开源组件。以下声明与许可文本随应用一起保存在本机，可离线阅读；完整声明见本页「第三方组件声明」。</string>
+    <string name="license_libvlc_heading">libVLC</string>
+    <string name="license_libvlc_body">版本：3.6.4（VideoLAN 项目，org.videolan.android:libvlc-all:3.6.4）\n许可：GNU Lesser General Public License v2.1 或更高版本\n使用方式：音频解码。本项目未修改 libVLC 源码，libVLC 以独立动态库（.so）形式随安装包分发，应用通过动态链接调用。</string>
+    <string name="license_libvlc_source_label">libVLC 源码地址（源码标签 3.0.22-rc1）：</string>
+    <string name="license_libvlc_source">https://code.videolan.org/videolan/vlc/-/tree/3.0.22-rc1</string>
+    <string name="license_libvlc_notice">随 APK 分发的 libVLC 3.6.4 是一次完整构建：libvlc.so（约 41 MB，解码器与解复用器等模块已静态并入该单个动态库）、libvlcjni.so、libc++_shared.so，以及 assets 下的 lua 脚本与 HRTF 数据。构建标识为 3.0.22-rc1-20-g9306ddb224（取自 libvlc.so 内嵌字符串）。</string>
+    <string name="license_libvlc_offer_label">源码索取（书面要约）：</string>
+    <string name="license_libvlc_offer">上述完整构建对应的全部源码（含构建脚本与工具链说明）可自取，也可按书面要约免费索取：在 https://github.com/sanwer/SMPlayer 提交 issue 并注明版本，我们会在三年有效期内提供完整源码归档，仅收取介质与传输成本。本要约覆盖整个 libVLC 构建，不限于上游链接。</string>
+    <string name="license_libvlc_replace">你可以在遵守 LGPL 2.1 的前提下修改 libVLC，并以修改后的库与本应用一起使用：解压 APK、替换 lib/&lt;abi&gt;/ 下的 libvlc.so 等库，再重新签名安装即可；应用自身源码以 MIT 公开，也可从源码用替换后的库重新构建。重新签名后的包不能覆盖安装到官方签名版本，需要先卸载。</string>
+    <string name="license_androidx_heading">AndroidX 与 Material Components</string>
+    <string name="license_androidx_body">许可：Apache License 2.0\n用途：界面组件、兼容库与 Material 3 主题。这些库以二进制形式随 APK 分发，未附单独的 NOTICE 文件，版权归 Android Open Source Project 与 Google LLC。</string>
+    <string name="license_androidx_project_label">项目地址：</string>
+    <string name="license_androidx_project">https://developer.android.com/jetpack</string>
+    <string name="license_material_project">https://github.com/material-components/material-components-android</string>
+    <string name="license_apache_label">Apache License 2.0 全文：</string>
+    <string name="license_apache_full">见下方「第三方组件声明」，随安装包离线提供。</string>
+    <string name="license_notices_heading">第三方组件声明（THIRD-PARTY NOTICES）</string>
+    <string name="license_lgpl_heading">GNU Lesser General Public License 2.1 全文</string>
+    <string name="settings_license">开源许可</string>
+    <string name="settings_license_desc">查看 libVLC、AndroidX 与 Material 的许可声明及 LGPL 2.1 全文</string>
+    <string name="settings_license_value">查看</string>
     <string name="about_copyright">© 2026 Sanwer</string>
     <string name="about_link_failed">没有可用的浏览器，无法打开链接</string>
+
+    <!-- 隐私政策与首启同意 -->
+    <string name="privacy_title">隐私政策</string>
+    <string name="privacy_version">第 %1$d 版 · 更新于 2026-12-14</string>
+    <string name="privacy_intro">SMPlayer 是完全离线的本地音乐播放器。应用不申请 INTERNET 权限，不收集、不上传任何数据。本政策说明应用在本机读取与保存哪些内容，以及你可以如何管理它们。</string>
+    <string name="action_privacy">隐私政策</string>
+    <string name="privacy_developer_heading">开发者信息</string>
+    <string name="privacy_developer_body">开发者：Sanwer\n应用：SMPlayer（com.sanwer.smplayer）\n开源地址：github.com/sanwer/SMPlayer，可通过该地址提交问题与建议。</string>
+    <string name="privacy_contact_email">联系邮箱：%1$s</string>
+    <string name="privacy_data_heading">收集与保存范围</string>
+    <string name="privacy_data_body">应用不收集、不上传个人信息，也没有广告、统计、推送或崩溃上报等第三方 SDK。\n\n为在本机列出与播放音乐，应用会读取你设备上的音频文件及其内嵌标签（标题、歌手、专辑、时长、封面），以及同名的 .lrc 歌词文件。\n\n以下内容只写入应用在本机的私有存储，不对外发送，卸载应用即全部删除：播放进度与播放队列、扫描范围与过滤条件、歌词偏移、列表排序、主题与强调色等界面偏好，以及隐私同意状态。</string>
+    <string name="privacy_permission_heading">权限与用途</string>
+    <string name="privacy_permission_body">音频读取（Android 13 及以上为 READ_MEDIA_AUDIO，Android 12 及以下为 READ_EXTERNAL_STORAGE）：扫描并播放本机音乐；未同意本政策时不会申请。\n媒体目录（可选）：仅在你主动读取同名 .lrc 歌词、批量重命名、写入媒体标签时，通过系统的目录选择器授权；应用只能访问你选择的那一个目录，不申请全盘存储权限。\n通知（Android 13 及以上，可选）：显示播放控制通知与锁屏媒体卡片。\n前台服务与唤醒锁：在后台播放时维持解码与播放进度。</string>
+    <string name="privacy_third_party_heading">第三方组件</string>
+    <string name="privacy_third_party_body">libVLC 3.6.4（VideoLAN 项目）：音频解码，以 GNU LGPL v2.1 或更高版本授权，以动态库形式随安装包分发，应用未修改其源码；解码完全在本机进行。\nAndroidX 与 Material Components（Apache License 2.0）：界面组件，不包含联网能力。\n除上述组件外，应用未集成任何会收集或上传数据的第三方 SDK。</string>
+    <string name="privacy_rights_heading">你的权利与撤回方式</string>
+    <string name="privacy_rights_body">你可以随时在系统设置中撤回音频读取或通知权限：撤回后应用仍可打开，列表显示为空，且不会再扫描本机媒体。\n你可以在设置页「撤回隐私同意」直接撤回，撤回后返回主界面即停止扫描并清空列表，下次启动会重新询问。\n你可以在设置页「清除上次播放」删除本机的播放进度与队列记录；卸载应用会删除应用保存的全部本机数据。\n撤回隐私同意：在系统设置中清除本应用数据或卸载后重新安装，应用会在下次启动时重新询问。</string>
+    <string name="privacy_update_heading">政策更新</string>
+    <string name="privacy_update_body">政策文本有实质变化时会提升版本号；版本提高后，应用会再次弹出隐私弹窗并征求你的同意。如对内容有疑问，可通过上方开源地址反馈。</string>
+    <string name="privacy_dialog_message">SMPlayer 是完全离线的本地音乐播放器：不申请 INTERNET 权限，不收集、不上传任何数据。\n\n同意后才会申请音频读取权限并扫描本机音乐；播放记录与偏好只保存在本机。</string>
+    <string name="privacy_policy_link">查看《隐私政策》全文</string>
+    <string name="privacy_agree">同意并继续</string>
+    <string name="privacy_disagree">不同意</string>
+    <string name="privacy_gate_title">请先阅读并同意隐私政策</string>
+    <string name="privacy_gate_hint">同意后才会申请音频读取权限并扫描本机音乐；不同意也可以停留在界面内，随时再打开隐私政策。</string>
+    <string name="privacy_gate_action">查看隐私政策</string>
+    <string name="settings_section_privacy">隐私</string>
+    <string name="settings_privacy_policy">隐私政策</string>
+    <string name="settings_privacy_policy_desc">查看完整政策文本、收集范围与第三方组件说明</string>
+    <string name="settings_privacy_policy_value">查看</string>
+    <string name="settings_privacy_withdraw">撤回隐私同意</string>
+    <string name="settings_privacy_withdraw_desc">撤回后停止扫描与播放本机音乐，下次启动会重新询问</string>
+    <string name="settings_privacy_withdraw_value">撤回</string>
+    <string name="settings_privacy_withdraw_confirm">撤回后应用将停止扫描本机音乐并清空列表，下次启动会重新弹出隐私弹窗。确定撤回吗？</string>
+    <string name="settings_privacy_withdraw_done">已撤回隐私同意，返回主界面后生效</string>
+    <string name="settings_privacy_not_accepted">尚未同意隐私政策</string>
     <string name="action_cancel_scan">取消扫描</string>
     <string name="scan_progress">正在扫描 %1$d/%2$d</string>
     <string name="scan_finished">扫描完成，共找到 %1$d 首歌曲</string>
@@ -103,6 +169,8 @@
     <string name="lyric_size_normal">标准</string>
     <string name="lyric_size_large">大</string>
     <string name="lyric_size_xlarge">特大</string>
+    <string name="lyrics_accessibility_current">当前歌词：%1$s</string>
+    <string name="lyrics_accessibility_empty">歌词区，暂无歌词</string>
     <string name="settings_lyric_karaoke">逐字染色</string>
     <string name="settings_lyric_karaoke_desc">当前句按演唱进度逐字点亮；关闭后整句高亮</string>
     <string name="settings_lyric_offset">歌词偏移</string>
@@ -126,7 +194,7 @@
     <string name="lyric_error_empty">歌词文件为空</string>
     <string name="lyric_error_not_text">该文件不是文本格式，已取消写入</string>
     <string name="lyric_error_tag_not_found">无法在歌词文件中定位 offset 标签</string>
-    <string name="lyric_error_backup">无法备份原歌词文件，可能需要「所有文件访问」权限</string>
+    <string name="lyric_error_backup">无法备份原歌词文件，请检查媒体目录授权</string>
     <string name="lyric_error_replace">无法替换歌词文件</string>
     <string name="lyric_error_permission">没有写入歌词文件的权限</string>
     <string name="lyric_error_verify">写入后校验失败</string>
@@ -146,8 +214,8 @@
     <string name="settings_section_permissions">权限</string>
     <string name="settings_permission_audio">音频读取</string>
     <string name="settings_permission_audio_desc">读取本机音乐文件，扫描与播放列表的前提</string>
-    <string name="settings_permission_all_files">所有文件访问</string>
-    <string name="settings_permission_all_files_desc">写入标签、删除文件时需要，可选；未授权时删除走系统确认</string>
+    <string name="settings_permission_all_files">媒体目录</string>
+    <string name="settings_permission_all_files_desc">读取同名 .lrc 歌词、重命名与写入标签时需要，可选</string>
     <string name="settings_permission_notification">通知</string>
     <string name="settings_permission_notification_desc">播放控制通知、锁屏与通知栏按钮</string>
     <string name="permission_status_granted">已授权</string>
@@ -209,12 +277,18 @@
     <string name="media_info_confirm_title">确认写入文件标签</string>
     <string name="media_info_confirm_message">将修改：%1$s\n\n标签会直接写进音频文件，保存后无法撤销。</string>
     <string name="media_info_confirm_ok">写入</string>
+    <string name="media_info_write_denied">未获得写入授权，标签未修改</string>
+    <string name="media_info_need_media_dir">无法写入：请先授权媒体目录</string>
+    <string name="media_dir_needed_write">该操作需要先授权媒体目录</string>
     <string name="song_delete_lyric">删除歌词文件</string>
     <string name="song_delete_file">删除媒体文件</string>
     <string name="lyric_deleted">已删除歌词文件</string>
     <string name="lyric_delete_failed">删除歌词文件失败</string>
     <string name="lyric_missing">没有找到同名歌词文件</string>
     <string name="lyric_none_hint">当前歌曲没有歌词</string>
+    <string name="media_dir_hint">选择媒体目录，读取同名 .lrc 歌词</string>
+    <string name="media_dir_granted">已授权媒体目录，歌词读取已恢复</string>
+    <string name="media_dir_grant_failed">媒体目录授权失败，请重新选择</string>
     <string name="confirm_delete_title">删除确认</string>
     <string name="confirm_delete_message">将彻底删除文件「%1$s」，且无法恢复。确定继续吗？</string>
     <string name="delete_ok">删除</string>
@@ -245,12 +319,24 @@
     <string name="rename_preview_no_album">%1$d 首没有专辑，专辑位置会留空</string>
     <string name="rename_preview_no_track">%1$d 首没有序号，序号位置会留空</string>
     <string name="rename_preview_conflict">%1$d 组同名，同目录从第二首起自动追加 (2) 区分</string>
-    <string name="rename_preview_trimmed">%1$d 首名字超过 %2$d 字，将截断</string>
+    <string name="rename_preview_trimmed">%1$d 首名称过长，将自动缩短</string>
     <string name="rename_template_invalid">格式中需至少包含 歌名 / 歌手 / 专辑 / 序号 之一</string>
     <string name="rename_template_confirm">重命名</string>
     <string name="rename_cancel">取消</string>
-    <string name="rename_finished">重命名完成，共 %1$d 首</string>
-    <string name="rename_failed_count">重命名完成 %1$d 首，失败 %2$d 首</string>
+    <string name="rename_result_title">重命名结果</string>
+    <string name="rename_result_summary">成功 %1$d 首，失败 %2$d 首</string>
+    <string name="rename_result_unchanged">另有 %1$d 首名称已符合要求，未改动</string>
+    <string name="rename_result_all_same">所有文件名都已符合要求，无需改动</string>
+    <string name="rename_result_failure">原因：%1$s</string>
+    <string name="rename_result_success">改为：%1$s</string>
+    <string name="rename_reason_no_path">缺少文件路径</string>
+    <string name="rename_reason_missing_file">文件不存在或已被移动</string>
+    <string name="rename_reason_no_access">没有该目录的访问权限</string>
+    <string name="rename_reason_invalid_name">名称无效（为空或只含非法字符）</string>
+    <string name="rename_reason_duplicate">同目录同名文件过多，无法生成不重复的名称</string>
+    <string name="rename_reason_exists">目标文件名已存在</string>
+    <string name="rename_reason_readonly">目录只读，没有修改权限</string>
+    <string name="rename_reason_denied">系统拒绝了改名请求</string>
     <string name="rename_need_permission">需要文件管理权限才能重命名文件</string>
 
     <string name="scanning">正在扫描音乐…</string>
@@ -269,7 +355,6 @@
     <string name="lyrics_available">有可用歌词</string>
     <string name="lyrics_badge">词</string>
     <string name="lyrics_available_embedded">内含歌词</string>
-    <string name="lyrics_available_embedded_disabled">内含歌词，读取内嵌歌词已关闭</string>
     <string name="lyrics_badge_embedded">嵌</string>
     <string name="time_zero">00:00</string>
     <string name="unknown_title">未命名</string>
@@ -296,6 +381,11 @@
     <string name="error_format_unsupported">不支持的音频格式</string>
     <string name="error_decode_failed">解码失败，文件可能已损坏</string>
     <string name="audio_focus_failed">无法获取音频焦点，播放已取消</string>
+    <string name="foreground_failed_background_restricted">系统限制后台启动前台服务，播放已暂停，请回到应用内重新开始</string>
+    <string name="foreground_failed_type_mismatch">系统不接受当前的前台服务类型，播放已暂停</string>
+    <string name="foreground_failed_permission_denied">缺少前台服务权限，系统拒绝了前台播放，播放已暂停</string>
+    <string name="foreground_failed_unknown">无法进入前台服务，播放已暂停</string>
+    <string name="foreground_notification_hidden">通知权限未开启，后台播放的控制通知与锁屏信息不会显示</string>
     <string name="service_unavailable">播放服务连接失败</string>
     <string name="dir_invalid">无法识别所选目录</string>
 
@@ -305,8 +395,4 @@
     <string name="notification_permission_title">通知权限未开启</string>
     <string name="notification_permission_message">播放控制通知、锁屏与通知栏按钮需要通知权限，可在系统设置中开启。</string>
     <string name="notification_permission_open">去设置</string>
-    <string name="write_access_title">需要「所有文件访问」权限</string>
-    <string name="write_access_message">重命名、写入标签、删除歌词需要该权限，用于直接修改音乐文件。不开启也能正常播放、浏览与删除歌曲。</string>
-    <string name="write_access_open">去开启</string>
-    <string name="write_access_denied">未开启「所有文件访问」，该操作已取消；播放与浏览不受影响。</string>
 </resources>

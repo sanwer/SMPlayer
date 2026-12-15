@@ -1,0 +1,421 @@
+SMPlayer 第三方组件声明
+THIRD-PARTY NOTICES
+
+本文件适用于 SMPlayer Android 客户端（com.sanwer.smplayer）随安装包分发的全部第三方
+组件。同一份文本被打包为 app/src/main/res/raw/third_party_notices.txt，随 APK 一起
+离线提供，并展示在应用「关于 → 开源许可」页的「第三方组件声明」一节。
+
+目录
+  一、libVLC 3.6.4（LGPL-2.1 或更高版本）
+  二、libc++ 运行库（Apache-2.0 WITH LLVM-exception；部分文件 MIT）
+  三、AndroidX、Material 与 Kotlin 运行时（Apache-2.0）
+  四、Apache License 2.0 全文
+  五、LLVM 例外条款与 MIT 许可全文
+  六、GNU LGPL 2.1 全文位置与源码书面要约
+
+
+===============================================================================
+一、libVLC 3.6.4（LGPL-2.1 或更高版本）
+===============================================================================
+
+组件：libVLC（VideoLAN 项目）
+Maven 坐标：org.videolan.android:libvlc-all:3.6.4
+上游版本：VLC 3.0.22-rc1
+构建标识：3.0.22-rc1-20-g9306ddb224（取自 APK 内 libvlc.so 的版本字符串）
+许可：GNU Lesser General Public License, version 2.1 或更高版本
+版权：Copyright (C) 1996-2025 VLC authors and VideoLAN
+项目主页：https://www.videolan.org/
+源码仓库：https://code.videolan.org/videolan/vlc
+源码标签：https://code.videolan.org/videolan/vlc/-/tree/3.0.22-rc1
+二进制来源：Maven Central，libvlc-all-3.6.4.aar，
+            SHA-1 16c52e88095bf06db09b1f8b9455a5c5801155c7
+
+随 APK 分发的文件（按 ABI 各一份）：
+  lib/<abi>/libvlc.so        VLC 引擎本体。解码器、解复用器、音频输出等模块
+                             已静态并入这一个动态库，arm64-v8a 约 41 MB。
+  lib/<abi>/libvlcjni.so     VideoLAN 提供的 Android JNI 绑定层。
+  lib/<abi>/libc++_shared.so libVLC 使用的 C++ 运行库（见第二节）。
+  assets/lua/…               VLC 的 lua 脚本。
+  assets/hrtfs/…             VLC 的 HRTF 数据。
+
+分发方式：libVLC 以独立的 .so 动态库随 APK 分发，应用通过动态链接调用；
+          本项目未修改 libVLC 及其 JNI 绑定的任何源码。
+
+许可义务说明（LGPL 2.1 §6）：
+1. 完整源码：上述构建（含静态并入 libvlc.so 的全部模块、libvlcjni.so、lua 脚本、
+   HRTF 数据，以及构建脚本与工具链说明）对应的完整源码可自取，也可按书面要约索取。
+2. 书面要约：自本版本发布之日起三年内有效。索取方式：在
+   https://github.com/sanwer/SMPlayer 提交 issue 并注明「libVLC 3.6.4 源码」与版本，
+   我们会在有效期内提供完整源码归档，仅收取介质与传输成本。该要约覆盖整个 libVLC
+   构建，不限于上游链接。
+3. 可替换 / 可重链接：你可以在遵守 LGPL 2.1 的前提下修改 libVLC，并以修改后的库与
+   本应用一起使用——解压 APK、替换 lib/<abi>/ 下的 .so，再重新签名安装即可；应用
+   自身的源码以 MIT 公开，也可以从源码用替换后的库重新构建。重新签名后的安装包不能
+   覆盖安装到官方签名版本，需要先卸载（会清除本机数据）。
+
+lua 脚本与 HRTF 数据同属 VLC 项目源码，许可沿用上游（libVLC 部分为 LGPL-2.1+，
+VLC 其余部分为 GPL-2.0+），源码由上述同一要约覆盖。
+
+
+===============================================================================
+二、libc++ 运行库（Apache-2.0 WITH LLVM-exception；部分文件 MIT）
+===============================================================================
+
+组件：libc++ / libc++abi 运行库（LLVM 项目）
+文件：lib/<abi>/libc++_shared.so（随 libVLC 构建一起分发）
+许可：Apache License 2.0，附带 LLVM 例外条款；部分文件为 MIT 许可
+版权：Copyright (c) 2009-2017 by the contributors listed in CREDITS.TXT
+      Copyright (c) 2003-2017 LLVM contributors
+项目主页：https://libcxx.llvm.org/
+条款全文：见本文件第五节。
+
+
+===============================================================================
+三、AndroidX、Material 与 Kotlin 运行时（Apache-2.0）
+===============================================================================
+
+以下组件以二进制形式随 APK 分发，均为 Apache License 2.0。
+这些构件内部不含单独的 NOTICE 文件（已核对 AAR/JAR 内的 META-INF 目录），
+版权归 Android Open Source Project、Google LLC 与 JetBrains s.r.o. 所有，
+按 Apache-2.0 §4 保留署名与许可文本，全文见第四节。
+
+AndroidX（androidx.*，Android Open Source Project）
+  activity:1.8.0
+  annotation / annotation-jvm:1.8.0
+  annotation-experimental:1.4.0
+  appcompat:1.7.0
+  appcompat-resources:1.7.0
+  arch.core:2.2.0（core-common、core-runtime）
+  asynclayoutinflater:1.0.0
+  cardview:1.0.0
+  collection:1.1.0
+  concurrent-futures:1.0.0
+  constraintlayout:2.0.1（含 constraintlayout-solver）
+  coordinatorlayout:1.1.0
+  core:1.13.1
+  core-ktx:1.13.1
+  cursoradapter:1.0.0
+  customview:1.1.0
+  customview-poolingcontainer:1.0.0
+  databinding:viewbinding:8.5.2
+  documentfile:1.0.0
+  drawerlayout:1.1.1
+  dynamicanimation:1.0.0
+  emoji2:1.3.0（含 emoji2-views-helper）
+  fragment:1.5.4
+  interpolator:1.0.0
+  legacy-support-core-ui:1.0.0
+  legacy-support-core-utils:1.0.0
+  legacy-support-v4:1.0.0
+  lifecycle:2.8.4（common-jvm、livedata、livedata-core、livedata-core-ktx、
+                   process、runtime、runtime-ktx、viewmodel、
+                   viewmodel-savedstate 及其 -android 变体）
+  loader:1.0.0
+  localbroadcastmanager:1.0.0
+  media:1.7.0
+  print:1.0.0
+  recyclerview:1.3.2
+  resourceinspection-annotation:1.0.1
+  savedstate:1.2.1
+  slidingpanelayout:1.0.0
+  startup-runtime:1.1.1
+  swiperefreshlayout:1.0.0
+  tracing:1.0.0
+  transition:1.5.0
+  vectordrawable:1.1.0（含 vectordrawable-animated）
+  versionedparcelable:1.1.1
+  viewpager:1.0.0
+  viewpager2:1.1.0-beta02
+  项目地址：https://developer.android.com/jetpack
+
+Material Components（Google LLC）
+  com.google.android.material:material:1.12.0
+  项目地址：https://github.com/material-components/material-components-android
+
+Kotlin 与协程（JetBrains s.r.o.）
+  org.jetbrains.kotlin:kotlin-stdlib:1.9.24
+  org.jetbrains.kotlin:kotlin-stdlib-jdk7 / jdk8:1.8.22
+  org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3
+  org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3
+  项目地址：https://kotlinlang.org/
+
+其它随包分发的 Apache-2.0 组件
+  com.google.errorprone:error_prone_annotations:2.15.0（Google LLC）
+  com.google.guava:listenablefuture:1.0（Google LLC）
+  org.jetbrains:annotations:23.0.0（JetBrains s.r.o.）
+
+说明：org.jetbrains.kotlin:kotlin-bom、org.jetbrains.kotlinx:kotlinx-coroutines-bom
+只用于版本约束，不随 APK 分发。Gradle、Android Gradle Plugin 与 Kotlin 编译器属于
+构建期工具，不随 APK 分发。
+
+SMPlayer 自身源码以 MIT 许可发布，见仓库根目录 LICENSE 文件。
+
+
+===============================================================================
+四、Apache License 2.0 全文
+===============================================================================
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+
+===============================================================================
+五、LLVM 例外条款与 MIT 许可全文（libc++）
+===============================================================================
+
+LLVM Exceptions to the Apache 2.0 License
+
+As an exception, if, as a result of your compiling your source code, portions
+of this Software are embedded into an Object form of such source code, you
+may redistribute such embedded portions in such Object form without complying
+with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
+
+In addition, if you combine or link compiled forms of this Software with
+software that is licensed under the GPLv2 ("Combined Software") and if a
+court of competent jurisdiction determines that the patent provision
+(Section 3), the indemnity provision (Section 9) or other Section of the
+License conflicts with the conditions of the GPLv2, you may retroactively
+and prospectively choose to deem waived or otherwise exclude such Section(s)
+of the License, but only in their entirety and only with respect to the
+Combined Software.
+
+--------------------------------------------------------------------------
+
+MIT License (libc++ 中部分文件)
+
+Copyright (c) 2009-2017 by the contributors listed in CREDITS.TXT
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+===============================================================================
+六、GNU LGPL 2.1 全文位置与源码书面要约
+===============================================================================
+
+GNU Lesser General Public License v2.1 全文见仓库内
+app/src/main/res/raw/lgpl_2_1.txt；同一文本随 APK 分发，并在应用
+「关于 → 开源许可」页末尾完整展示（可选中复制）。
+
+书面要约（LGPL 2.1 §6）：自本版本发布之日起三年内，可通过
+https://github.com/sanwer/SMPlayer 提交 issue 索取 libVLC 3.6.4 完整构建
+（含静态并入 libvlc.so 的全部模块、libvlcjni.so、lua 脚本、HRTF 数据、
+libc++_shared.so 与构建脚本/工具链说明）对应的完整源码，仅收取介质与
+传输成本。要约覆盖整个 libVLC 构建，不限于上游仓库链接。
+
+本文件与应用内展示的文本一致；如有出入，以安装包内
+res/raw/third_party_notices.txt 为准。

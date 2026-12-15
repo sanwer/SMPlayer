@@ -1,7 +1,29 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// 发布签名可选：优先读仓库根目录的 keystore.properties（不入库），
+// 其次读同名 Gradle 属性或环境变量。四项齐全且证书文件存在时才启用签名，
+// 否则 release 产出未签名 APK，debug 回退到默认调试签名。
+val signingProperties = Properties()
+val signingPropertiesFile = rootProject.file("keystore.properties")
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.inputStream().use { signingProperties.load(it) }
+}
+
+fun signingValue(key: String): String? =
+    (signingProperties.getProperty(key)
+        ?: providers.gradleProperty(key).orNull
+        ?: System.getenv(key))?.takeIf { it.isNotBlank() }
+
+val signingStoreFile = signingValue("RELEASE_STORE_FILE")?.let { rootProject.file(it) }
+val signingEnabled = signingStoreFile != null && signingStoreFile.exists() &&
+    signingValue("RELEASE_STORE_PASSWORD") != null &&
+    signingValue("RELEASE_KEY_ALIAS") != null &&
+    signingValue("RELEASE_KEY_PASSWORD") != null
 
 android {
     namespace = "com.sanwer.smplayer"
@@ -14,8 +36,8 @@ android {
 
         // 版本号规则：主版本号.次版本号.修订号
         // 大功能变动自增主版本号，多项功能增减自增次版本号，小更新或修复自增修订号
-        versionCode = 102
-        versionName = "1.18.44"
+        versionCode = 107
+        versionName = "1.18.49"
 
         ndk {
             // libVLC 只保留主流 ARM 架构，控制安装包体积
@@ -23,23 +45,25 @@ android {
         }
     }
 
-    // 签名信息取自仓库内 gradle.properties（私有仓库随代码提交），
-    // debug 与 release 共用同一套证书，保证任意环境、任意账号构建出的包签名一致
+    // 签名信息来自本机 keystore.properties / 环境变量，仓库内不保存证书与口令
     signingConfigs {
-        create("release") {
-            storeFile = rootProject.file(providers.gradleProperty("RELEASE_STORE_FILE").get())
-            storePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").get()
-            keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").get()
-            keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").get()
+        if (signingEnabled) {
+            create("release") {
+                storeFile = signingStoreFile
+                storePassword = signingValue("RELEASE_STORE_PASSWORD")
+                keyAlias = signingValue("RELEASE_KEY_ALIAS")
+                keyPassword = signingValue("RELEASE_KEY_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // 配好证书时 debug 与 release 共用同一套签名，保证真机覆盖安装行为一致
+            if (signingEnabled) signingConfig = signingConfigs.getByName("release")
         }
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (signingEnabled) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

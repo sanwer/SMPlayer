@@ -1,8 +1,42 @@
-/*.apk
-/.gradle
-/.screenshots
-/.trae
-/app/build
-/build
+# 构建产物
+/.gradle/
+/.kotlin/
+/build/
+/app/build/
+/app/release/
+/captures/
+.cxx/
 
-/release
+# 安装包与中间产物
+*.apk
+*.aar
+*.aab
+*.ap_
+*.dex
+
+# 本机环境配置（含 SDK 绝对路径，绝不入库）
+local.properties
+
+# 签名与密钥（绝不入库）
+/keystore/
+keystore.properties
+*.jks
+*.keystore
+*.p12
+/.security/
+
+# IDE 与编辑器
+/.idea/
+*.iml
+*.ipr
+*.iws
+/.vscode/
+
+# 本地临时、日志与发布归档
+/release/
+/.screenshots/
+/.trae/
+*.log
+*.hprof
+.DS_Store
+Thumbs.db

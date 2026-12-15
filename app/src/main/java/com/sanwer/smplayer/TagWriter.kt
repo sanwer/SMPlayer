@@ -2,6 +2,8 @@ package com.sanwer.smplayer
 
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.RandomAccessFile
 import java.nio.charset.Charset
 
@@ -50,7 +52,7 @@ object TagWriter {
 
         val result = runCatching {
             when (format) {
-                Format.MP3 -> writeMp3(file, title, artist, album, track)
+                Format.MP3 -> writeMp3(file, title, artist, album, track, backup)
                 Format.FLAC -> writeFlac(file, title, artist, album, track)
                 Format.OGG -> writeOgg(file, title, artist, album, track)
                 Format.MP4 -> writeMp4(file, title, artist, album, track)
@@ -68,11 +70,15 @@ object TagWriter {
         val verified = result.isOk && verifyWritten(file, format)
         if (verified) {
             backup.delete()
+            // 备份清理也要落盘，否则掉电后可能又“复活”一份 .bak
+            FileSync.syncDirectory(file.parentFile)
             return result
         }
         val failed = if (result.isOk) Result(Status.FAILED, "写入后校验失败") else result
-        val hint = "原文件已备份为 ${backup.name}"
-        val message = failed.message?.takeIf { it.isNotBlank() }?.let { "$it；$hint" } ?: hint
+        // 文件已按备份还原时备份会被删掉，此时不再提示备份位置
+        val hint = if (backup.isFile) "原文件已备份为 ${backup.name}" else null
+        val reason = failed.message?.takeIf { it.isNotBlank() }
+        val message = listOfNotNull(reason, hint).joinToString("；").ifEmpty { null }
         return failed.copy(message = message)
     }
 
@@ -92,16 +98,29 @@ object TagWriter {
         }
     }
 
-    /** 写完后的最低校验：文件仍在、非空，且格式头没有变化。 */
-    private fun verifyWritten(file: File, format: Format): Boolean =
-        file.isFile && file.length() > 0L &&
-            runCatching { detectFormat(file) == format }.getOrDefault(false)
+    /**
+     * 写完后的校验：文件仍在、非空，格式头没有变化；
+     * OGG 另外逐页校验结构和 CRC，避免写入过程把页写坏后仍然被当成成功。
+     */
+    private fun verifyWritten(file: File, format: Format): Boolean {
+        if (!file.isFile || file.length() == 0L) return false
+        if (!runCatching { detectFormat(file) == format }.getOrDefault(false)) return false
+        if (format != Format.OGG) return true
+        return runCatching { oggPageStats(file).let { it.valid && it.pages > 0 } }.getOrDefault(false)
+    }
 
     // ---------------- MP3 / ID3 ----------------
 
     private class Id3Frame(val id: String, val flags: Int, val data: ByteArray)
 
-    private fun writeMp3(file: File, title: String, artist: String, album: String, track: Int): Result {
+    private fun writeMp3(
+        file: File,
+        title: String,
+        artist: String,
+        album: String,
+        track: Int,
+        backup: File
+    ): Result {
         val length = file.length()
         val tag = readId3v2(file)
         if (tag == null && hasId3Header(file)) {
@@ -138,6 +157,12 @@ object TagWriter {
                     raf.write(newV1)
                 }
             }
+            if (!FileSync.sync(file) || !FileSync.syncDirectory(file.parentFile)) {
+                // 原地写入已经改了原文件：落盘失败时用写前备份换回去，不能算成功
+                val restored = restoreOriginal(backup, file)
+                val message = if (restored) "写入后落盘失败，已还原原文件" else "写入后落盘失败"
+                return Result(Status.FAILED, message)
+            }
             return Result(Status.OK)
         }
 
@@ -153,11 +178,15 @@ object TagWriter {
                     newV1?.let { dst.write(it) }
                 }
             }
+            if (!FileSync.sync(temp)) {
+                temp.delete()
+                return Result(Status.FAILED, "写入后落盘失败，原文件未改动")
+            }
             replaceFile(file, temp)
             return Result(Status.OK)
         } catch (error: Exception) {
             temp.delete()
-            return Result(Status.FAILED)
+            return Result(Status.FAILED, error.message)
         }
     }
 
@@ -406,11 +435,15 @@ object TagWriter {
                     copyRange(src, dst, src.length() - audioStart)
                 }
             }
+            if (!FileSync.sync(temp)) {
+                temp.delete()
+                return Result(Status.FAILED, "写入后落盘失败，原文件未改动")
+            }
             replaceFile(file, temp)
             return Result(Status.OK)
         } catch (error: Exception) {
             temp.delete()
-            return Result(Status.FAILED)
+            return Result(Status.FAILED, error.message)
         }
     }
 
@@ -525,6 +558,10 @@ object TagWriter {
                         copyRange(src, dst, end - dst.filePointer)
                     }
                 }
+            }
+            if (!FileSync.sync(temp)) {
+                temp.delete()
+                return Result(Status.FAILED, "写入后落盘失败，原文件未改动")
             }
             replaceFile(file, temp)
             return Result(Status.OK)
@@ -771,12 +808,16 @@ object TagWriter {
         album: String,
         track: Int
     ): Result {
+        val temp = tempFileFor(file)
         RandomAccessFile(file, "r").use { src ->
             var pos = 0L
             val packets = ArrayList<ByteArray>()
             val packet = ByteArrayOutputStream()
             var serial = 0
             var headerPages = 0
+            // 第 3 个包读完时同一页里还没消费的段与数据：属于后续音频包，
+            // 必须接到新头部的后面，不能像原来那样整页跳过。
+            var tail: OggTail? = null
             while (packets.size < 3 && pos + 27 <= src.length()) {
                 src.seek(pos)
                 val head = ByteArray(27)
@@ -793,6 +834,7 @@ object TagWriter {
                 serial = readIntLE(head, 14)
 
                 var offset = 0
+                var cut = -1
                 for (i in 0 until segments) {
                     val len = lacing[i].toInt() and 0xFF
                     packet.write(data, offset, len)
@@ -800,7 +842,21 @@ object TagWriter {
                     if (len < 255) {
                         packets.add(packet.toByteArray())
                         packet.reset()
+                        if (packets.size == 3) {
+                            cut = i
+                            break
+                        }
                     }
+                }
+                if (cut >= 0 && cut + 1 < segments) {
+                    // 切点之后的 lacing 段与数据整体保留：它们从新包边界开始，
+                    // 拼成的新页紧跟 setup 头，字节一一对应不丢。
+                    tail = OggTail(
+                        lacing.copyOfRange(cut + 1, segments),
+                        data.copyOfRange(offset, dataSize),
+                        head[5].toInt() and 0xFF,
+                        readLongLE(head, 6)
+                    )
                 }
                 pos += 27L + segments + dataSize
                 headerPages++
@@ -825,12 +881,29 @@ object TagWriter {
             headerPageBytes.add(oggPage(newComment, serial, 1, 0x00, 0L) ?: return Result(Status.FAILED, "歌词/标签过长，Ogg 分页失败"))
             headerPageBytes.add(oggPage(setup, serial, 2, 0x00, 0L) ?: return Result(Status.FAILED, "Ogg 头部分页失败"))
 
-            val seqDelta = headerPageBytes.size - headerPages
-            val temp = tempFileFor(file)
+            // 尾部剩余段单独成页：它从新包开始，所以 continued/BOS 位清零，只保留 EOS；
+            // 页内没有完整包时 granule 按规范写 -1，否则沿用原页（最后一个完整包没变）。
+            val tailPage = tail?.let { remaining ->
+                val granule =
+                    if (remaining.lacing.any { (it.toInt() and 0xFF) < 255 }) remaining.granule else -1L
+                oggPageFromLacing(
+                    remaining.lacing,
+                    remaining.data,
+                    serial,
+                    headerPageBytes.size,
+                    remaining.flags and 0x04,
+                    granule
+                )
+            }
+            val newPagesBeforeAudio = headerPageBytes.size + (if (tailPage != null) 1 else 0)
+            val seqDelta = newPagesBeforeAudio - headerPages
+            // 写前记录原始页数与数据量，写完用它判断音频页有没有被截断
+            val original = oggPageStats(file)
             try {
                 RandomAccessFile(temp, "rw").use { dst ->
                     dst.setLength(0)
                     for (page in headerPageBytes) dst.write(page)
+                    tailPage?.let { dst.write(it) }
                     while (pos + 27 <= src.length()) {
                         src.seek(pos)
                         val head = ByteArray(27)
@@ -854,13 +927,96 @@ object TagWriter {
                         pos += 27L + segments + dataSize
                     }
                 }
-                replaceFile(file, temp)
-                return Result(Status.OK)
+                if (!FileSync.sync(temp)) {
+                    temp.delete()
+                    return Result(Status.FAILED, "写入后落盘失败，原文件未改动")
+                }
+                val written = oggPageStats(temp)
+                val expectedPages = newPagesBeforeAudio + (original.pages - headerPages)
+                val dataIntact = written.dataBytes - newComment.size == original.dataBytes - comment.size
+                if (!written.valid || written.pages != expectedPages || !dataIntact) {
+                    temp.delete()
+                    return Result(Status.FAILED, "写入后校验失败：Ogg 音频数据不完整")
+                }
             } catch (error: Exception) {
                 temp.delete()
                 return Result(Status.FAILED, error.message ?: "写入 OGG 标签失败")
             }
         }
+        // 源文件句柄必须先关闭：Windows 上句柄未释放时重命名会被拒绝
+        return try {
+            replaceFile(file, temp)
+            Result(Status.OK)
+        } catch (error: Exception) {
+            temp.delete()
+            Result(Status.FAILED, error.message ?: "写入 OGG 标签失败")
+        }
+    }
+
+    /** 头部页里尚未消费的尾部（段、数据、页标志与 granule）。 */
+    private class OggTail(
+        val lacing: ByteArray,
+        val data: ByteArray,
+        val flags: Int,
+        val granule: Long
+    )
+
+    /** 一页 Ogg 的结构统计：页数、数据字节数，以及逐页 CRC 是否正确。 */
+    private class OggStats(val pages: Int, val dataBytes: Long, val valid: Boolean)
+
+    /** 顺序扫描整个 Ogg 文件，统计页数与数据量并校验每页 CRC。 */
+    private fun oggPageStats(file: File): OggStats {
+        RandomAccessFile(file, "r").use { raf ->
+            val length = raf.length()
+            var pos = 0L
+            var pages = 0
+            var dataBytes = 0L
+            while (pos + 27 <= length) {
+                raf.seek(pos)
+                val head = ByteArray(27)
+                raf.readFully(head)
+                if (!head.startsWith("OggS")) return OggStats(pages, dataBytes, false)
+                val segments = head[26].toInt() and 0xFF
+                val lacing = ByteArray(segments)
+                raf.readFully(lacing)
+                val dataSize = lacing.sumOf { it.toInt() and 0xFF }
+                val pageSize = 27 + segments + dataSize
+                if (pos + pageSize > length) return OggStats(pages, dataBytes, false)
+                val page = ByteArray(pageSize)
+                raf.seek(pos)
+                raf.readFully(page)
+                val stored = readIntLE(page, 22)
+                writeIntLE(page, 22, 0)
+                if (oggCrc(page) != stored) return OggStats(pages, dataBytes, false)
+                pages++
+                dataBytes += dataSize
+                pos += pageSize
+            }
+            return OggStats(pages, dataBytes, pos == length)
+        }
+    }
+
+    /** 按给定的 lacing 段与数据封一页（用于把原页剩下的段原样搬出来）。 */
+    private fun oggPageFromLacing(
+        lacing: ByteArray,
+        data: ByteArray,
+        serial: Int,
+        sequence: Int,
+        headerType: Int,
+        granule: Long
+    ): ByteArray {
+        val page = ByteArray(27 + lacing.size + data.size)
+        "OggS".toByteArray(Charsets.ISO_8859_1).copyInto(page, 0)
+        page[4] = 0
+        page[5] = headerType.toByte()
+        writeLongLE(page, 6, granule)
+        writeIntLE(page, 14, serial)
+        writeIntLE(page, 18, sequence)
+        page[26] = lacing.size.toByte()
+        lacing.copyInto(page, 27)
+        data.copyInto(page, 27 + lacing.size)
+        writeIntLE(page, 22, oggCrc(page))
+        return page
     }
 
     /** 把单个 Vorbis 数据包封成一个 Ogg 页；包过大（超过 255 段）时返回 null。 */
@@ -939,11 +1095,15 @@ object TagWriter {
                     id3v1?.let { dst.write(it) }
                 }
             }
+            if (!FileSync.sync(temp)) {
+                temp.delete()
+                return Result(Status.FAILED, "写入后落盘失败，原文件未改动")
+            }
             replaceFile(file, temp)
             return Result(Status.OK)
         } catch (error: Exception) {
             temp.delete()
-            return Result(Status.FAILED)
+            return Result(Status.FAILED, error.message)
         }
     }
 
@@ -1111,7 +1271,24 @@ object TagWriter {
             backup.renameTo(target)
             error("无法写入目标文件")
         }
+        // rename 本身也要落盘：目录项没同步就掉电，重启后可能还指向旧文件
+        if (!FileSync.syncDirectory(target.parentFile)) {
+            target.renameTo(temp)
+            backup.renameTo(target)
+            FileSync.syncDirectory(target.parentFile)
+            error("落盘失败，已还原原文件")
+        }
         backup.delete()
+        FileSync.syncDirectory(target.parentFile)
+    }
+
+    /** 用写前备份把 [target] 换回原内容；还原并落盘都成功才返回 true。 */
+    private fun restoreOriginal(backup: File, target: File): Boolean {
+        val copied = runCatching { backup.copyTo(target, overwrite = true) }.isSuccess
+        if (!copied) return false
+        val durable = FileSync.sync(target) && FileSync.syncDirectory(target.parentFile)
+        if (durable) backup.delete()
+        return durable
     }
 
     private fun ByteArray.startsWith(text: String): Boolean = size >= text.length &&
@@ -1172,6 +1349,15 @@ object TagWriter {
         if (offset + 8 > data.size) return 0L
         var value = 0L
         for (i in 0 until 8) {
+            value = (value shl 8) or (data[offset + i].toLong() and 0xFF)
+        }
+        return value
+    }
+
+    private fun readLongLE(data: ByteArray, offset: Int): Long {
+        if (offset + 8 > data.size) return 0L
+        var value = 0L
+        for (i in 7 downTo 0) {
             value = (value shl 8) or (data[offset + i].toLong() and 0xFF)
         }
         return value
@@ -1259,4 +1445,47 @@ object TagWriter {
             table[index] = value
         }
     }
+}
+
+/**
+ * 写用户文件后的强制落盘。
+ *
+ * 文件写完到替换/校验之间必须确认已落到存储：否则掉电或进程被杀时，
+ * 可能出现「界面提示写入成功、磁盘上还是旧内容或半截文件」的情况。
+ * 文件同步失败按写入失败处理；目录同步只用于让 rename 结果持久化，
+ * 平台不支持对目录 fsync（例如 Windows 拒绝打开目录）时按成功处理，
+ * 避免把正常写入误判为失败。
+ */
+internal object FileSync {
+
+    /** 单文件落盘；测试可替换以模拟 sync 失败。 */
+    var syncFile: (File) -> Unit = ::syncFileImpl
+
+    /** 目录落盘；测试可替换以模拟 rename 未持久化。 */
+    var syncDir: (File) -> Boolean = ::syncDirImpl
+
+    /** 成功返回 true；[syncFile] 抛异常即视为失败。 */
+    fun sync(file: File): Boolean = runCatching { syncFile(file) }.isSuccess
+
+    fun syncDirectory(dir: File?): Boolean =
+        dir == null || runCatching { syncDir(dir) }.getOrDefault(false)
+
+    /** 恢复默认实现（测试收尾用）。 */
+    fun reset() {
+        syncFile = ::syncFileImpl
+        syncDir = ::syncDirImpl
+    }
+
+    private fun syncFileImpl(file: File) {
+        RandomAccessFile(file, "rw").use { it.fd.sync() }
+    }
+
+    private fun syncDirImpl(dir: File): Boolean =
+        try {
+            FileInputStream(dir).use { it.fd.sync() }
+            true
+        } catch (error: FileNotFoundException) {
+            // 平台或文件系统不允许打开目录做 fsync：无法再验证，按成功处理
+            true
+        }
 }

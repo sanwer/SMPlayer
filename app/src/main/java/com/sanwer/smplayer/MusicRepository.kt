@@ -10,6 +10,9 @@ import android.provider.MediaStore
 import java.io.File
 import java.text.Collator
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 扫描范围。relativePath 形如 "Music/周杰伦/"，为空表示整个卷。
@@ -62,6 +65,16 @@ data class ScanFilter(
  */
 class MusicRepository(private val context: Context) {
 
+    /** exists() 逐条检查时每隔多少首看一眼取消标志（63 = 每 64 首一次）。 */
+    private companion object {
+        const val EXIST_CHECK_INTERVAL_MASK = 0x3F
+
+        /** 扫描进度回调节奏：每 10 首一次。 */
+        const val PROGRESS_STEP = 10
+        const val MIN_SCAN_WORKERS = 2
+        const val MAX_SCAN_WORKERS = 4
+    }
+
     /** 游标里的一行原始数据，标签解析放到第二步批量做。 */
     private class Row(
         val collection: Uri,
@@ -88,17 +101,36 @@ class MusicRepository(private val context: Context) {
         val total = rows.size
         onProgress(0, total)
         val out = ArrayList<Song>(total)
-        var done = 0
+        val done = AtomicInteger(0)
         // 按目录分组：同一目录只列一次文件，就能判断每首歌有没有同名 .lrc
+        val dirs = rows.groupBy { File(it.path).parent.orEmpty() }.entries.toList()
         try {
-            for ((dir, dirRows) in rows.groupBy { File(it.path).parent.orEmpty() }) {
-                if (!isActive()) return emptyList()
-                val lrcNames = lrcNamesIn(dir)
-                for (row in dirRows) {
-                    if (!isActive()) return emptyList()
-                    out.add(buildSong(row, lrcNames))
-                    done++
-                    if (done % 10 == 0 || done == total) onProgress(done, total)
+            val workers = directoryWorkers(dirs.size)
+            if (workers <= 1) {
+                for (entry in dirs) {
+                    val songs = scanDirectory(entry.key, entry.value, done, total, onProgress, isActive)
+                        ?: return emptyList()
+                    out.addAll(songs)
+                }
+            } else {
+                // 目录级有限并发：不同目录各读各的文件，低端机只开两个线程；结果按目录顺序
+                // 回收，列表顺序与串行扫描完全一致
+                val pool = Executors.newFixedThreadPool(workers) { runnable ->
+                    Thread(runnable, "smplayer-scan").apply { isDaemon = true }
+                }
+                try {
+                    val tasks = dirs.map { entry ->
+                        pool.submit(Callable {
+                            scanDirectory(
+                                entry.key, entry.value, done, total, onProgress, isActive
+                            )
+                        })
+                    }
+                    for (task in tasks) {
+                        out.addAll(task.get() ?: return emptyList())
+                    }
+                } finally {
+                    pool.shutdownNow()
                 }
             }
         } finally {
@@ -107,7 +139,49 @@ class MusicRepository(private val context: Context) {
 
         val collator = Collator.getInstance(Locale.CHINA)
         out.sortWith { a, b -> collator.compare(a.title, b.title) }
-        return out
+
+        // 剔除文件已不存在的失效记录（改名/删除后的残留）。逐条 exists() 放到这里的
+        // 扫描线程批量做，不再留给界面线程；取消扫描时按块退出。
+        val valid = ArrayList<Song>(out.size)
+        for ((index, song) in out.withIndex()) {
+            if (index and EXIST_CHECK_INTERVAL_MASK == 0 && !isActive()) return emptyList()
+            if (song.path.isEmpty() || File(song.path).exists()) valid.add(song)
+        }
+        return valid
+    }
+
+    /**
+     * 扫描一个目录里的全部歌曲：.lrc 列表只列一次，逐首补标签。
+     * 返回 null 表示扫描已取消。每首歌只检查一次取消标志。
+     */
+    private fun scanDirectory(
+        dir: String,
+        rows: List<Row>,
+        done: AtomicInteger,
+        total: Int,
+        onProgress: (done: Int, total: Int) -> Unit,
+        isActive: () -> Boolean
+    ): List<Song>? {
+        val lrcNames = lrcNamesIn(dir)
+        val songs = ArrayList<Song>(rows.size)
+        for (row in rows) {
+            if (!isActive()) return null
+            songs.add(buildSong(row, lrcNames))
+            val finished = done.incrementAndGet()
+            if (finished % PROGRESS_STEP == 0 || finished == total) onProgress(finished, total)
+        }
+        return songs
+    }
+
+    /**
+     * 目录级并发数：目录太少不并发；低端机（核少）只开 2 个，最多 4 个，
+     * 避免同时读太多文件把 I/O 挤爆。
+     */
+    private fun directoryWorkers(dirCount: Int): Int {
+        if (dirCount < 2) return 1
+        val cores = Runtime.getRuntime().availableProcessors()
+        val workers = (cores / 2).coerceIn(MIN_SCAN_WORKERS, MAX_SCAN_WORKERS)
+        return minOf(workers, dirCount)
     }
 
     /** 第一步：只读游标，做范围与时长过滤，尽量不做额外 IO。 */
@@ -238,7 +312,7 @@ class MusicRepository(private val context: Context) {
         // 文件夹名（"Music"），旧实现对每首歌都要再读一次 2MB 文件头
         var cachedTags: TrackTags? = null
         fun readTags(): TrackTags? =
-            cachedTags ?: MetadataReader.read(context, row.path, uri).also { cachedTags = it }
+            cachedTags ?: MetadataReader.readForScan(context, row.path, uri).also { cachedTags = it }
         if (needTags) {
             val tags = readTags()
             if (tags != null) {
@@ -289,13 +363,19 @@ class MusicRepository(private val context: Context) {
     /** 目录内的 .lrc 文件名集合（小写），用于批量判断歌词文件是否存在。 */
     private fun lrcNamesIn(dirPath: String): Set<String> {
         if (dirPath.isEmpty()) return emptySet()
-        val dir = File(dirPath)
-        if (!dir.isDirectory) return emptySet()
-        val names = dir.list() ?: return emptySet()
-        return names.asSequence()
-            .filter { it.endsWith(".lrc", ignoreCase = true) }
-            .map { it.lowercase(Locale.ROOT) }
-            .toHashSet()
+        if (MediaDirAccess.filePathAccess(context)) {
+            val dir = File(dirPath)
+            val names = if (dir.isDirectory) dir.list() else null
+            if (!names.isNullOrEmpty()) {
+                return names.asSequence()
+                    .filter { it.endsWith(".lrc", ignoreCase = true) }
+                    .map { it.lowercase(Locale.ROOT) }
+                    .toHashSet()
+            }
+        }
+        // 没有文件路径访问权限（Android 11+ 且未授权媒体目录）时，
+        // 改从用户授权的媒体目录里列同一目录
+        return MediaDirAccess.lrcNames(context, dirPath) ?: emptySet()
     }
 
     private fun hasLrcFile(path: String, lrcNames: Set<String>): Boolean {
@@ -345,22 +425,33 @@ private object LyricsIndex {
     private val withoutLyrics = HashSet<String>()
     private var dirty = false
 
+    /**
+     * 扫描时按目录并发补歌词标记，缓存本身要加锁；读文件放在锁外，
+     * 不同目录的探测仍然可以并行。
+     */
     fun hasEmbeddedLyrics(context: Context, path: String, uri: Uri): Boolean {
-        load(context)
         val key = cacheKey(path)
         if (key != null) {
-            if (withLyrics.contains(key)) return true
-            if (withoutLyrics.contains(key)) return false
+            synchronized(this) {
+                load(context)
+                if (withLyrics.contains(key)) return true
+                if (withoutLyrics.contains(key)) return false
+            }
+        } else {
+            synchronized(this) { load(context) }
         }
         val found = MetadataReader.hasEmbeddedLyrics(context, path, uri)
         if (key != null) {
-            if (found) withLyrics.add(key) else withoutLyrics.add(key)
-            dirty = true
+            synchronized(this) {
+                if (found) withLyrics.add(key) else withoutLyrics.add(key)
+                dirty = true
+            }
         }
         return found
     }
 
     /** 扫描结束时统一落盘，避免每首歌都写一次偏好。 */
+    @Synchronized
     fun flush(context: Context) {
         if (!dirty) return
         prune(withoutLyrics)

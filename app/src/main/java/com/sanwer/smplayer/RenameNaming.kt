@@ -12,8 +12,20 @@ import java.util.Locale
  */
 object RenameNaming {
 
-    /** 文件名上限：与历史实现一致，避免超出文件系统限制。 */
-    const val MAX_FILE_NAME_LENGTH = 120
+    /** 单个文件名的上限：ext4 / FAT / 媒体存储普遍限制 255 字节，且按 UTF-8 计算。 */
+    const val MAX_FILE_NAME_BYTES = 255
+
+    /**
+     * 扩展名之外还要预留的字节：分隔点 1 字节、重名后缀「 (999)」最多 6 字节，
+     * 剩下的留给不同文件系统与媒体存储的实现差异。
+     */
+    private const val RESERVED_BYTES = 12
+
+    /** 扩展名极长时预算会被挤到负数，仍保留一点空间，避免生成空名字。 */
+    private const val MIN_NAME_BYTES = 16
+
+    /** 净化结果；[shortened] 表示因为长度上限被缩短，预览与结果提示据此说明。 */
+    data class Sanitized(val text: String, val shortened: Boolean)
 
     /** 空白：含不间断空格与全角空格，避免标签里的全角空格让前缀对不上。 */
     private const val SPACE = "[\\s\\u00a0\\u3000]"
@@ -31,8 +43,21 @@ object RenameNaming {
     /** 模板占位符；单遍替换，已替换进去的文字不再被当成占位符。 */
     private val PLACEHOLDER = Regex("歌名|歌手|专辑|序号")
 
-    /** 文件名净化：NFC 规范化、替换非法字符、压缩空白并限制长度。 */
-    fun sanitizeFileName(name: String): String {
+    /**
+     * 生成名字时可用的字节数：总量扣掉扩展名、分隔点与预留量。
+     * 只要名字控制在这个预算内，拼上扩展名和重名后缀后也不会超过文件系统上限。
+     */
+    fun nameByteBudget(extension: String): Int {
+        val reserved = if (extension.isEmpty()) 0 else extension.toByteArray(Charsets.UTF_8).size + 1
+        return (MAX_FILE_NAME_BYTES - reserved - RESERVED_BYTES).coerceAtLeast(MIN_NAME_BYTES)
+    }
+
+    /** 只要名字，不要「是否缩短」的提示时用这个；[extension] 只用来扣掉扩展名占的字节。 */
+    fun sanitizeFileName(name: String, extension: String = ""): String =
+        sanitizeName(name, extension).text
+
+    /** 文件名净化：NFC 规范化、替换非法字符、压缩空白，并按字节限制长度。 */
+    fun sanitizeName(name: String, extension: String = ""): Sanitized {
         val cleaned = Normalizer.normalize(name, Normalizer.Form.NFC)
             .replace("\uFFFD", "")
             .replace(ILLEGAL_FILE_CHARS, "_")
@@ -40,7 +65,27 @@ object RenameNaming {
             .replace(SPACES, " ")
             .trim()
             .trim('.', ' ')
-        return cleaned.take(MAX_FILE_NAME_LENGTH)
+        val budget = nameByteBudget(extension)
+        if (cleaned.toByteArray(Charsets.UTF_8).size <= budget) return Sanitized(cleaned, false)
+        return Sanitized(truncateToBytes(cleaned, budget), true)
+    }
+
+    /** 按 UTF-8 字节截断：整个码点一起取舍，中文与代理对（emoji）都不会被拆成半个。 */
+    private fun truncateToBytes(text: String, maxBytes: Int): String {
+        val out = StringBuilder(text.length)
+        var used = 0
+        var index = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            val charCount = Character.charCount(codePoint)
+            val bytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
+            if (used + bytes > maxBytes) break
+            out.append(text, index, index + charCount)
+            used += bytes
+            index += charCount
+        }
+        // 末尾的空格与点会让文件系统拒绝这个名字
+        return out.toString().trimEnd(' ', '.')
     }
 
     /**

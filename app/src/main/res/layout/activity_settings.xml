@@ -735,6 +735,119 @@
 
                     <TextView
                         style="@style/SMPlayerAboutSection"
+                        android:text="@string/settings_section_privacy" />
+
+                    <LinearLayout
+                        android:id="@+id/privacyPolicyRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="12dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_privacy_policy" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_privacy_policy_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/settings_privacy_policy_value"
+                            android:textColor="?attr/colorPrimary" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/withdrawPrivacyRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_privacy_withdraw" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_privacy_withdraw_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/settings_privacy_withdraw_value"
+                            android:textColor="?attr/colorPrimary" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@color/menu_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/licenseRow"
+                        style="@style/SMPlayerSettingRow"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/SMPlayerSettingTitle"
+                                android:text="@string/settings_license" />
+
+                            <TextView
+                                style="@style/SMPlayerSettingDesc"
+                                android:text="@string/settings_license_desc" />
+                        </LinearLayout>
+
+                        <TextView
+                            style="@style/SMPlayerSettingDesc"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/settings_license_value"
+                            android:textColor="?attr/colorPrimary" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="@color/bar_bg"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/SMPlayerAboutSection"
                         android:text="@string/settings_section_storage" />
 
                     <LinearLayout

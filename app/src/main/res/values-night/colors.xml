@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="accent">#D0BCFF</color>
-    <color name="accent_soft">#66D0BCFF</color>
     <color name="accent_surface">#2E2A33</color>
     <color name="song_title">#E6E1E5</color>
     <color name="bar_bg">#211F26</color>
